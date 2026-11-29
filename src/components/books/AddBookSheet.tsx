@@ -15,6 +15,7 @@ import { useLibrary, type NewBook } from '@/store/useLibrary';
 import { useDebounced } from '@/lib/hooks';
 import { cleanIsbn, fetchOpenLibraryDescription, isIsbn, searchBooks, type BookSearchResult } from '@/lib/bookApi';
 import { canScanNative, scanIsbnNative } from '@/lib/scanner';
+import { lastIsbnReport } from '@/lib/bookApi';
 import { findAmazonLink, openAmazonSearch, readAmazonLink } from '@/lib/amazon';
 import { WebScanner } from './WebScanner';
 import { STATUS_META } from '@/lib/constants';
@@ -91,7 +92,7 @@ export function AddBookSheet() {
           if (r.length) pick({ ...r[0], isbn: r[0].isbn ?? cleanIsbn(q) });
           else {
             // Livre absent des catalogues : fiche manuelle avec l'ISBN, la photo de couverture fera le reste.
-            toast.info('Livre introuvable dans les catalogues', { description: 'Prenez la couverture en photo : le titre et le genre seront lus.' });
+            toast.info('Livre introuvable dans les catalogues', { description: `Prenez la couverture en photo : le titre et le genre seront lus.${lastIsbnReport ? `\n(${lastIsbnReport})` : ''}`, duration: 12000 });
             setDraft({ isbn: cleanIsbn(q), status: status ?? 'toread', ...(forSeries ? { series: forSeries.name, seriesIndex: forSeries.index } : {}) });
           }
         }

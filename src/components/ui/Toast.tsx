@@ -32,9 +32,9 @@ const useToasts = create<ToastStore>((set, get) => ({
 }));
 
 export const toast = {
-  success: (message: string, opts?: Partial<Pick<ToastItem, 'description' | 'action'>>) => useToasts.getState().push({ message, tone: 'success', ...opts }),
-  error: (message: string, opts?: Partial<Pick<ToastItem, 'description' | 'action'>>) => useToasts.getState().push({ message, tone: 'error', ...opts }),
-  info: (message: string, opts?: Partial<Pick<ToastItem, 'description' | 'action'>>) => useToasts.getState().push({ message, tone: 'info', ...opts }),
+  success: (message: string, opts?: Partial<Pick<ToastItem, 'description' | 'action' | 'duration'>>) => useToasts.getState().push({ message, tone: 'success', ...opts }),
+  error: (message: string, opts?: Partial<Pick<ToastItem, 'description' | 'action' | 'duration'>>) => useToasts.getState().push({ message, tone: 'error', ...opts }),
+  info: (message: string, opts?: Partial<Pick<ToastItem, 'description' | 'action' | 'duration'>>) => useToasts.getState().push({ message, tone: 'info', ...opts }),
 };
 
 const icons = { success: CheckCircle2, error: AlertCircle, info: Info };
@@ -62,7 +62,7 @@ export function Toaster() {
               <Icon className={cn('size-5 shrink-0', t.tone === 'success' && 'text-success', t.tone === 'error' && 'text-danger', t.tone === 'info' && 'text-info')} />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium leading-snug">{t.message}</p>
-                {t.description && <p className="mt-0.5 text-xs opacity-70">{t.description}</p>}
+                {t.description && <p className="mt-0.5 whitespace-pre-line text-xs opacity-70">{t.description}</p>}
               </div>
               {t.action && (
                 <button

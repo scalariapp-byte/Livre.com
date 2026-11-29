@@ -54,13 +54,37 @@ interface GoogleVolume {
   };
 }
 
+/** Détail de la dernière recherche par ISBN infructueuse (affiché pour comprendre pourquoi). */
+export let lastIsbnReport = '';
+
+function toIsbn10(isbn13: string) {
+  const core = isbn13.slice(3, 12);
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(core[i]) * (10 - i);
+  const c = (11 - (sum % 11)) % 11;
+  return core + (c === 10 ? 'X' : String(c));
+}
+
+async function searchGoogleRaw(isbn: string, signal?: AbortSignal) {
+  const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${isbn}&maxResults=5`, { signal });
+  if (!res.ok) throw new BookApiError(res.status === 429 ? 'quota dépassé' : `erreur ${res.status}`);
+  const data = (await res.json()) as { items?: GoogleVolume[] };
+  const ids = (v: GoogleVolume) => (v.volumeInfo?.industryIdentifiers ?? []).map((x) => x.identifier);
+  const match = (data.items ?? []).filter((v) => ids(v).some((x) => x === isbn || x === toIsbn10(isbn)));
+  return match.length ? googleToResults(match) : [];
+}
+
 async function searchGoogle(query: string, signal?: AbortSignal): Promise<BookSearchResult[]> {
   const q = isIsbn(query) ? `isbn:${cleanIsbn(query)}` : query;
   const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=20&printType=books&langRestrict=`;
   const res = await fetch(url, { signal });
-  if (!res.ok) throw new BookApiError(`Google Books a répondu ${res.status}`);
+  if (!res.ok) throw new BookApiError(res.status === 429 ? 'quota dépassé' : `Google Books a répondu ${res.status}`);
   const data = (await res.json()) as { items?: GoogleVolume[] };
-  return (data.items ?? [])
+  return googleToResults(data.items ?? []);
+}
+
+function googleToResults(items: GoogleVolume[]): BookSearchResult[] {
+  return items
     .filter((v) => v.volumeInfo?.title)
     .map((v) => {
       const i = v.volumeInfo;
@@ -173,11 +197,11 @@ async function bnfByIsbn(isbn: string, signal?: AbortSignal): Promise<BookSearch
   if (Capacitor.isNativePlatform()) {
     const query = encodeURIComponent(`bib.isbn adj "${isbn}"`);
     const r = await CapacitorHttp.get({ url: `https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=${query}&recordSchema=dublincore&maximumRecords=3`, responseType: 'text' });
-    if (r.status !== 200) return [];
+    if (r.status !== 200) throw new BookApiError(`erreur ${r.status}`);
     xml = String(r.data);
   } else {
     const r = await fetch(`/api/bnf?isbn=${isbn}`, { signal });
-    if (!r.ok) return [];
+    if (!r.ok) throw new BookApiError(r.status === 404 ? 'relais absent' : `erreur ${r.status}`);
     xml = await r.text();
   }
   return parseBnf(xml, isbn);
@@ -244,15 +268,31 @@ export async function searchBooks(query: string, signal?: AbortSignal): Promise<
   // ISBN : on interroge plusieurs catalogues (Google, Open Library, BnF) avant d'abandonner.
   if (isIsbn(q)) {
     const isbn = cleanIsbn(q);
-    for (const source of [searchGoogle, searchOpenLibrary, openLibraryEdition, bnfByIsbn]) {
+    const isbn10 = isbn.length === 13 && isbn.startsWith('978') ? toIsbn10(isbn) : undefined;
+    const sources: [string, () => Promise<BookSearchResult[]>][] = [
+      ['Google', () => searchGoogle(isbn, signal)],
+      // Google indexe parfois l'ISBN seulement comme texte (sans « isbn: »).
+      ['Google (texte)', () => searchGoogleRaw(isbn, signal)],
+      ['Open Library', () => searchOpenLibrary(isbn, signal)],
+      ['Open Library (fiche)', () => openLibraryEdition(isbn, signal).then((r) => (r.length || !isbn10 ? r : openLibraryEdition(isbn10, signal)))],
+      ['BnF', () => bnfByIsbn(isbn, signal)],
+    ];
+    const report: string[] = [];
+    for (const [name, run] of sources) {
       if (signal?.aborted) throw new DOMException('Annulé', 'AbortError');
       try {
-        const r = await source(isbn, signal);
-        if (r.length) return r.map((b) => ({ ...b, isbn: b.isbn ?? isbn }));
+        const r = await run();
+        if (r.length) {
+          lastIsbnReport = '';
+          return r.map((b) => ({ ...b, isbn: b.isbn ?? isbn }));
+        }
+        report.push(`${name} : inconnu`);
       } catch (e) {
         if ((e as Error).name === 'AbortError') throw e;
+        report.push(`${name} : ${(e as Error).message || 'erreur'}`);
       }
     }
+    lastIsbnReport = report.join(' · ');
     return [];
   }
   let googleError: unknown;
