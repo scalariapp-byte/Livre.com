@@ -1,11 +1,11 @@
-import { Check, ImageOff, ImagePlus, RefreshCw } from 'lucide-react';
+import { Camera, Check, ImageOff, ImagePlus, RefreshCw } from 'lucide-react';
+import { CoverCropper } from './CoverCropper';
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/misc';
 import { toast } from '@/components/ui/Toast';
 import { findCovers, probeImage } from '@/lib/covers';
-import { compressImage } from '@/lib/image';
 import { cn } from '@/lib/utils';
 import { useLibrary } from '@/store/useLibrary';
 import { useUI } from '@/store/useUI';
@@ -24,6 +24,8 @@ export function CoverPicker({ open, onClose, book, onPick }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -50,24 +52,37 @@ export function CoverPicker({ open, onClose, book, onPick }: Props) {
 
   return (
     <Sheet open={open} onClose={onClose} title="Choisir la couverture" description={book.title} size="lg">
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={async (e) => {
-          const f = e.target.files?.[0];
-          if (!f) return;
-          try {
-            pick(await compressImage(f));
-          } catch (err) {
-            toast.error((err as Error).message);
-          }
+      {(['file', 'camera'] as const).map((k) => (
+        <input
+          key={k}
+          ref={k === 'file' ? fileRef : cameraRef}
+          type="file"
+          accept="image/*"
+          {...(k === 'camera' ? { capture: 'environment' as const } : {})}
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            if (!f.type.startsWith('image/')) return toast.error('Le fichier sélectionné n’est pas une image.');
+            setCropFile(f);
+          }}
+        />
+      ))}
+      <CoverCropper
+        file={cropFile}
+        onCancel={() => setCropFile(null)}
+        onDone={(url) => {
+          setCropFile(null);
+          pick(url);
         }}
       />
       <div className="mb-4 flex flex-wrap gap-2">
+        <Button variant="soft" size="sm" icon={<Camera className="size-4" />} onClick={() => cameraRef.current?.click()}>
+          Prendre en photo
+        </Button>
         <Button variant="outline" size="sm" icon={<ImagePlus className="size-4" />} onClick={() => fileRef.current?.click()}>
-          Prendre / importer une photo
+          Importer une image
         </Button>
         {book.coverUrl && (
           <Button variant="ghost" size="sm" icon={<ImageOff className="size-4" />} onClick={() => pick(undefined)}>

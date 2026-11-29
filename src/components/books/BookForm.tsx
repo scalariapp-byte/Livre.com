@@ -1,4 +1,5 @@
-import { ImagePlus, Link2, Search, Trash2 } from 'lucide-react';
+import { Camera, ImagePlus, Link2, Search, Trash2 } from 'lucide-react';
+import { CoverCropper } from './CoverCropper';
 import { CoverPicker } from './CoverPicker';
 import { useRef, useState, type FormEvent } from 'react';
 import type { Book, ReadingStatus } from '@/types';
@@ -8,7 +9,6 @@ import { Rating } from '@/components/ui/Rating';
 import { BookCover } from './BookCover';
 import { GENRES, STATUS_META, STATUS_ORDER } from '@/lib/constants';
 import { bookFormSchema, fieldErrors } from '@/lib/schemas';
-import { compressImage } from '@/lib/image';
 import { isoToDayKey, toDayKey, fromDayKey } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui/Toast';
@@ -64,25 +64,19 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
   const [coverTouched, setCoverTouched] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showUrl, setShowUrl] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
     setV((s) => ({ ...s, [k]: val }));
     if (errors[k as string]) setErrors((e) => ({ ...e, [k]: '' }));
   };
 
-  const onFile = async (file?: File) => {
+  const onFile = (file?: File) => {
     if (!file) return;
-    setUploading(true);
-    try {
-      set('coverUrl', await compressImage(file));
-      setCoverTouched(true);
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setUploading(false);
-    }
+    if (!file.type.startsWith('image/')) return toast.error('Le fichier sélectionné n’est pas une image.');
+    setCropFile(file);
   };
 
   const submit = (e: FormEvent) => {
@@ -155,18 +149,30 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
           setCoverTouched(true);
         }}
       />
+      <CoverCropper
+        file={cropFile}
+        onCancel={() => setCropFile(null)}
+        onDone={(url) => {
+          set('coverUrl', url);
+          setCoverTouched(true);
+          setCropFile(null);
+        }}
+      />
       <div className="flex gap-4">
         <div className="relative">
           <BookCover title={v.title || 'Nouveau livre'} author={v.authors.split(',')[0]} src={v.coverUrl || undefined} size="lg" />
-          {uploading && <div className="absolute inset-0 animate-pulse rounded-[10px] bg-surface/60" />}
         </div>
         <div className="flex min-w-0 flex-1 flex-col justify-end gap-2">
           <p className="label">Couverture</p>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
-          <Button variant="soft" size="sm" icon={<Search className="size-4" />} onClick={() => (v.title.trim() || v.isbn.trim() ? setPickerOpen(true) : toast.info('Indiquez d’abord le titre ou l’ISBN'))}>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => (onFile(e.target.files?.[0]), (e.target.value = ''))} />
+          <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => (onFile(e.target.files?.[0]), (e.target.value = ''))} />
+          <Button variant="soft" size="sm" icon={<Camera className="size-4" />} onClick={() => cameraRef.current?.click()}>
+            Prendre en photo
+          </Button>
+          <Button variant="outline" size="sm" icon={<Search className="size-4" />} onClick={() => (v.title.trim() || v.isbn.trim() ? setPickerOpen(true) : toast.info('Indiquez d’abord le titre ou l’ISBN'))}>
             Trouver la couverture
           </Button>
-          <Button variant="outline" size="sm" icon={<ImagePlus className="size-4" />} onClick={() => fileRef.current?.click()} loading={uploading}>
+          <Button variant="outline" size="sm" icon={<ImagePlus className="size-4" />} onClick={() => fileRef.current?.click()}>
             Importer une image
           </Button>
           <Button variant="ghost" size="sm" icon={<Link2 className="size-4" />} onClick={() => setShowUrl((s) => !s)}>
