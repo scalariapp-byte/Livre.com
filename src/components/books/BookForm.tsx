@@ -63,6 +63,9 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
     shelfIds: initial.shelfIds ?? ([] as string[]),
   });
   const shelves = useLibrary((s) => s.shelves);
+  // Genres proposés : la liste de l'app + ceux créés par l'utilisateur sur ses livres.
+  const usedGenres = useLibrary((s) => s.books.map((b) => b.genre).filter(Boolean).join('|'));
+  const allGenres = [...new Set([...GENRES, ...usedGenres.split('|').filter(Boolean)])];
   const addShelf = useLibrary((s) => s.addShelf);
   const allSeries = useLibrary((s) => [...new Set(s.books.map((b) => b.series).filter(Boolean))] as string[]);
   const [newShelf, setNewShelf] = useState('');
@@ -311,7 +314,7 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
             <>
               <Input id={id} list="genres" value={v.genre} onChange={(e) => set('genre', e.target.value)} placeholder="Choisir…" />
               <datalist id="genres">
-                {GENRES.map((g) => (
+                {allGenres.map((g) => (
                   <option key={g} value={g} />
                 ))}
               </datalist>

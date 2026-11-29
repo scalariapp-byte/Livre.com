@@ -12,19 +12,35 @@ export const STATUS_ORDER: ReadingStatus[] = ['reading', 'toread', 'wishlist', '
 
 export const GENRES = [
   'Roman',
+  'Contemporain',
   'Classique',
+  'Roman historique',
+  'Feel-good',
   'Science-fiction',
+  'Dystopie',
   'Fantasy',
+  'Romantasy',
+  'Fantastique',
   'Policier',
   'Thriller',
   'Romance',
+  'New romance',
+  'Dark romance',
+  'Young adult',
+  'Aventure',
+  'Humour',
+  'Nouvelles',
   'Horreur',
   'Biographie',
+  'Témoignage',
   'Histoire',
+  'Société',
   'Essai',
   'Philosophie',
   'Psychologie',
   'Développement personnel',
+  'Spiritualité',
+  'Santé & bien-être',
   'Business',
   'Sciences',
   'Poésie',
@@ -33,25 +49,45 @@ export const GENRES = [
   'Jeunesse',
   'Voyage',
   'Cuisine',
+  'Sport',
   'Art',
   'Autre',
 ];
 
 /** Correspondance des catégories renvoyées par les API (anglais) vers nos genres. */
 const GENRE_MAP: [RegExp, string][] = [
-  [/science[- ]fiction|sci-fi|dystop|space opera|cyberpunk/i, 'Science-fiction'],
-  [/romance|love stor|\blove\b|roman d'amour|amour|romantic|new adult|chick lit/i, 'Romance'],
-  [/fantasy|fantasie|fantastique|magic|sword and sorcery|dragons?\b|fées?\b/i, 'Fantasy'],
+  // Genres précis d'abord (ils contiennent souvent un mot plus général : « dark romance », « young adult »…)
+  [/dark romance/i, 'Dark romance'],
+  [/romantasy|romantic fantasy|fantasy romance/i, 'Romantasy'],
+  [/new romance|new adult|contemporary romance|romance contemporaine/i, 'New romance'],
+  [/young adult|\bya\b|adolescents?/i, 'Young adult'],
+  [/dystop/i, 'Dystopie'],
+  [/historical fiction|roman historique|fiction historique|historical romance/i, 'Roman historique'],
+  [/feel[- ]good|uplifting/i, 'Feel-good'],
+  // « Romans, nouvelles » (classement de bibliothèque) désigne la fiction en général : exclu.
+  [/short stories|recueil de nouvelles|^nouvelles$/i, 'Nouvelles'],
+  [/paranormal|surnaturel|supernatural|ghost|vampires?|loups?-garous?|werewol/i, 'Fantastique'],
+  [/science[- ]fiction|sci-fi|space opera|cyberpunk/i, 'Science-fiction'],
+  [/romance|love stor|\blove\b|roman d'amour|amour|romantic|chick lit/i, 'Romance'],
+  [/fantasy|fantasie|magic|sword and sorcery|dragons?\b|fées?\b/i, 'Fantasy'],
+  [/fantastique/i, 'Fantastique'],
   [/mystery|detective|crime|policier|enquête|polar|noir\b/i, 'Policier'],
   [/thriller|suspense|espionnage/i, 'Thriller'],
   [/horror|horreur|épouvante/i, 'Horreur'],
   [/comics|graphic novel|manga|bandes? dessinées?|\bbd\b/i, 'BD & Manga'],
   [/juvenile|children|young adult|jeunesse|enfants?\b/i, 'Jeunesse'],
+  [/humou?r|comédie|comic novel|satire/i, 'Humour'],
+  [/action (&|and) adventure|adventure|aventures?\b/i, 'Aventure'],
   [/biograph|autobiograph|memoir|mémoires/i, 'Biographie'],
+  [/true story|témoignage|récit de vie|personal narrative/i, 'Témoignage'],
+  [/religion|spiritualit|méditation|ésotér|bouddhis|christian/i, 'Spiritualité'],
+  [/health|santé|fitness|nutrition|diet|régime|bien-être|wellness/i, 'Santé & bien-être'],
+  [/sports?\b|football|running|cyclisme/i, 'Sport'],
+  [/social science|sociolog|société|political|politique|current affairs|actualité/i, 'Société'],
   [/\bhistory\b|\bhistoire\b|historique/i, 'Histoire'],
   [/philosoph/i, 'Philosophie'],
   [/psycholog/i, 'Psychologie'],
-  [/self-help|personal development|développement personnel|bien-être/i, 'Développement personnel'],
+  [/self-help|personal development|développement personnel/i, 'Développement personnel'],
   [/business|economics|management|finance|économie/i, 'Business'],
   [/\bsciences?\b|mathemat|physics|biology|nature|technology|computers/i, 'Sciences'],
   [/poetry|poésie|poèmes/i, 'Poésie'],
@@ -60,7 +96,8 @@ const GENRE_MAP: [RegExp, string][] = [
   [/cooking|cuisine|recettes/i, 'Cuisine'],
   [/\b(art|arts|music|musique|photography|photographie|design)\b/i, 'Art'],
   [/classic|classique/i, 'Classique'],
-  [/essay|essai|social science|political|politique|religion/i, 'Essai'],
+  [/essay|essai/i, 'Essai'],
+  [/contemporary|contemporain/i, 'Contemporain'],
   [/fiction|roman|novel|literary|littérature/i, 'Roman'],
 ];
 
@@ -69,7 +106,12 @@ export const GENERIC_GENRES = new Set(['Roman', 'Classique']);
 
 /** Devine un genre d'après un texte libre (résumé, collection), en dernier recours. */
 const TEXT_HINTS: [RegExp, string][] = [
-  [/new romance|dark romance|romantasy|romance|histoire d'amour|tomber amoureu|coup de foudre|faux fiancé|fausse fiancée|mariage arrangé|milliardaire/i, 'Romance'],
+  [/dark romance|mafia|captive|obsession malsaine/i, 'Dark romance'],
+  [/romantasy/i, 'Romantasy'],
+  [/new romance|new adult/i, 'New romance'],
+  [/feel[- ]good|plein d'humour et de tendresse|réconfortant/i, 'Feel-good'],
+  [/dystopie|dystopique/i, 'Dystopie'],
+  [/romance|histoire d'amour|tomber amoureu|coup de foudre|faux fiancé|fausse fiancée|mariage arrangé|milliardaire/i, 'Romance'],
   [/enquête|enquêteur|inspecteur|commissaire|meurtre|assassinat|détective|polar|cadavre/i, 'Policier'],
   [/thriller|suspense|psychopathe|tueur en série|haletant/i, 'Thriller'],
   [/dragon|sorcier|sorcière|magie|royaume|elfe|\bfées?\b|prophétie/i, 'Fantasy'],
@@ -93,9 +135,11 @@ export function guessGenreFromText(...texts: (string | undefined)[]): string | u
  */
 export function detectGenre(src: { categories?: string[]; subjects?: string[]; description?: string; title?: string; subtitle?: string; publisher?: string; series?: string }): string | undefined {
   const cats = [...(src.categories ?? []), ...(src.subjects ?? []).slice(0, 50)];
-  for (const c of cats) {
-    const g = mapGenre(c);
-    if (g && !GENERIC_GENRES.has(g)) return g;
+  // Règle la plus précise d'abord, quelle que soit la catégorie qui la contient
+  // (« Dark romance » dans les sujets l'emporte sur « Romance » dans les catégories).
+  for (const [re, g] of GENRE_MAP) {
+    if (GENERIC_GENRES.has(g)) continue;
+    if (cats.some((c) => re.test(c))) return g;
   }
   const hint = guessGenreFromText(src.publisher, src.series, src.title, src.subtitle, src.description);
   if (hint) return hint;

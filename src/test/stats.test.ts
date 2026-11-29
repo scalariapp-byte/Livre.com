@@ -157,3 +157,13 @@ describe('compagnon', () => {
     expect(moodFor([s('2026-11-10')], '2026-11-26')).toBe('sleepy');
   });
 });
+
+describe('nouveaux genres', () => {
+  it('reconnaît les genres précis', () => {
+    expect(detectGenre({ categories: ['Fiction / Romance / Dark'], subjects: ['Dark romance'] })).toBe('Dark romance');
+    expect(detectGenre({ categories: ['Young Adult Fiction / Fantasy'] })).toBe('Young adult');
+    expect(detectGenre({ categories: ['Fiction / Dystopian'] })).toBe('Dystopie');
+    expect(detectGenre({ categories: ['Fiction / Historical / General'], subjects: ['Historical fiction'] })).toBe('Roman historique');
+    expect(detectGenre({ categories: ['Fiction'], description: 'Une dark romance sur fond de mafia new-yorkaise.' })).toBe('Dark romance');
+  });
+});
