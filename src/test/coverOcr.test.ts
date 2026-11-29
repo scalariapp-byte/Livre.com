@@ -33,3 +33,27 @@ describe('liens Amazon', () => {
     expect(findAmazonLink('Harry Quebert')).toBeUndefined();
   });
 });
+
+import { parseBnf } from '@/lib/bookApi';
+
+describe('catalogue BnF', () => {
+  it('lit une notice Dublin Core', () => {
+    const xml = `<?xml version="1.0"?><srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/"><srw:records><srw:record><srw:recordData>
+      <oai_dc:dc xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <dc:title>La vérité sur l'affaire Harry Quebert : roman / Joël Dicker</dc:title>
+        <dc:creator>Dicker, Joël (1985-....). Auteur du texte</dc:creator>
+        <dc:publisher>Éditions de Fallois (Paris)</dc:publisher>
+        <dc:date>2012</dc:date>
+        <dc:format>1 vol. (670 p.) ; 23 cm</dc:format>
+        <dc:language>fre</dc:language>
+        <dc:subject>Roman policier</dc:subject>
+      </oai_dc:dc></srw:recordData></srw:record></srw:records></srw:searchRetrieveResponse>`;
+    const [b] = parseBnf(xml, '9782877068161');
+    expect(b.title).toBe("La vérité sur l'affaire Harry Quebert");
+    expect(b.authors).toEqual(['Joël Dicker']);
+    expect(b.pageCount).toBe(670);
+    expect(b.publisher).toBe('Éditions de Fallois');
+    expect(b.publishedYear).toBe('2012');
+    expect(b.genre).toBeTruthy();
+  });
+});

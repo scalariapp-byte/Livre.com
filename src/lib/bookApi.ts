@@ -123,6 +123,104 @@ async function searchOpenLibrary(query: string, signal?: AbortSignal): Promise<B
     }));
 }
 
+/** Open Library, fiche d'édition par ISBN (plus complète que leur moteur de recherche). */
+async function openLibraryEdition(isbn: string, signal?: AbortSignal): Promise<BookSearchResult[]> {
+  const res = await fetch(`https://openlibrary.org/isbn/${isbn}.json`, { signal });
+  if (!res.ok) return [];
+  const e = (await res.json()) as {
+    key: string;
+    title?: string;
+    subtitle?: string;
+    number_of_pages?: number;
+    publishers?: string[];
+    publish_date?: string;
+    covers?: number[];
+    authors?: { key: string }[];
+    works?: { key: string }[];
+    subjects?: string[];
+  };
+  if (!e.title) return [];
+  const get = async <T,>(path: string) => {
+    const r = await fetch(`https://openlibrary.org${path}.json`, { signal }).catch(() => null);
+    return r && r.ok ? ((await r.json()) as T) : null;
+  };
+  const [authors, work] = await Promise.all([
+    Promise.all((e.authors ?? []).slice(0, 3).map((a) => get<{ name?: string }>(a.key))),
+    e.works?.[0] ? get<{ subjects?: string[] }>(e.works[0].key) : Promise.resolve(null),
+  ]);
+  const subjects = [...(e.subjects ?? []), ...(work?.subjects ?? [])];
+  return [
+    {
+      sourceId: e.key,
+      source: 'openlibrary',
+      title: e.title,
+      subtitle: e.subtitle,
+      authors: authors.map((a) => a?.name).filter(Boolean) as string[],
+      pageCount: e.number_of_pages,
+      coverUrl: e.covers?.[0] ? `https://covers.openlibrary.org/b/id/${e.covers[0]}-L.jpg` : undefined,
+      isbn,
+      publisher: e.publishers?.[0],
+      publishedYear: e.publish_date?.match(/\d{4}/)?.[0],
+      genre: detectGenre({ subjects, title: e.title, subtitle: e.subtitle, publisher: e.publishers?.[0] }),
+    },
+  ];
+}
+
+/** Catalogue de la BnF (dépôt légal : presque tous les livres publiés en France). */
+async function bnfByIsbn(isbn: string, signal?: AbortSignal): Promise<BookSearchResult[]> {
+  const { Capacitor, CapacitorHttp } = await import('@capacitor/core');
+  let xml: string;
+  if (Capacitor.isNativePlatform()) {
+    const query = encodeURIComponent(`bib.isbn adj "${isbn}"`);
+    const r = await CapacitorHttp.get({ url: `https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=${query}&recordSchema=dublincore&maximumRecords=3`, responseType: 'text' });
+    if (r.status !== 200) return [];
+    xml = String(r.data);
+  } else {
+    const r = await fetch(`/api/bnf?isbn=${isbn}`, { signal });
+    if (!r.ok) return [];
+    xml = await r.text();
+  }
+  return parseBnf(xml, isbn);
+}
+
+/** Lit la réponse Dublin Core de la BnF. */
+export function parseBnf(xml: string, isbn: string): BookSearchResult[] {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const records = [...doc.getElementsByTagNameNS('*', 'dc')];
+  const out: BookSearchResult[] = [];
+  for (const r of records) {
+    const all = (tag: string) => [...r.getElementsByTagNameNS('*', tag)].map((n) => (n.textContent ?? '').trim()).filter(Boolean);
+    const rawTitle = all('title')[0];
+    if (!rawTitle) continue;
+    // « Titre : sous-titre / Auteur ; traduit par… »
+    const [main, ...rest] = rawTitle.split(' / ')[0].split(' : ');
+    const subtitle = rest.join(' : ').trim();
+    const authors = all('creator')
+      .filter((c) => !/(illustrat|traduct|préfac|editor|éditeur scientifique)/i.test(c))
+      .map((c) => c.replace(/\s*\(.*$/, '').replace(/\..*$/, '').trim())
+      .map((c) => (c.includes(',') ? c.split(',').map((x) => x.trim()).reverse().join(' ') : c))
+      .filter(Boolean);
+    const publisherRaw = all('publisher')[0];
+    const pages = all('format').join(' ').match(/(\d+)\s*p\./)?.[1];
+    const subjects = all('subject');
+    const title = main.trim();
+    out.push({
+      sourceId: `bnf:${isbn}:${out.length}`,
+      source: 'openlibrary',
+      title,
+      subtitle: subtitle && !/^roman$/i.test(subtitle) ? subtitle : undefined,
+      authors: [...new Set(authors)].slice(0, 3),
+      pageCount: pages ? Number(pages) : undefined,
+      isbn,
+      publisher: publisherRaw?.replace(/\s*\(.*\)\s*/, '').split(/[;,]/)[0].trim() || undefined,
+      publishedYear: all('date')[0]?.match(/\d{4}/)?.[0],
+      language: all('language')[0]?.slice(0, 2),
+      genre: detectGenre({ subjects, title, subtitle, description: /roman/i.test(rawTitle) ? 'roman' : undefined }),
+    });
+  }
+  return out.slice(0, 1);
+}
+
 /** Récupère la description d'une œuvre Open Library (la recherche ne la renvoie pas). */
 export async function fetchOpenLibraryDescription(key: string, signal?: AbortSignal): Promise<string | undefined> {
   try {
@@ -143,6 +241,20 @@ export async function fetchOpenLibraryDescription(key: string, signal?: AbortSig
 export async function searchBooks(query: string, signal?: AbortSignal): Promise<BookSearchResult[]> {
   const q = query.trim();
   if (q.length < 2) return [];
+  // ISBN : on interroge plusieurs catalogues (Google, Open Library, BnF) avant d'abandonner.
+  if (isIsbn(q)) {
+    const isbn = cleanIsbn(q);
+    for (const source of [searchGoogle, searchOpenLibrary, openLibraryEdition, bnfByIsbn]) {
+      if (signal?.aborted) throw new DOMException('Annulé', 'AbortError');
+      try {
+        const r = await source(isbn, signal);
+        if (r.length) return r.map((b) => ({ ...b, isbn: b.isbn ?? isbn }));
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') throw e;
+      }
+    }
+    return [];
+  }
   let googleError: unknown;
   try {
     const results = await searchGoogle(q, signal);

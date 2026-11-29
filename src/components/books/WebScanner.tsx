@@ -2,6 +2,9 @@ import { CameraOff, Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from '@/components/ui/Sheet';
 import { pickIsbn } from '@/lib/scanner';
+import { Input } from '@/components/ui/Field';
+import { Button } from '@/components/ui/Button';
+import { isValidIsbn13, cleanIsbn, isIsbn } from '@/lib/bookApi';
 
 interface DetectorLike {
   detect: (src: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
@@ -13,6 +16,7 @@ export function WebScanner({ open, onClose, onResult }: { open: boolean; onClose
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -22,7 +26,6 @@ export function WebScanner({ open, onClose, onResult }: { open: boolean; onClose
     let stopped = false;
     let stream: MediaStream | null = null;
     let raf = 0;
-    let zxingStop: (() => void) | undefined;
 
     const found = (codes: string[]) => {
       const isbn = pickIsbn(codes);
@@ -40,36 +43,66 @@ export function WebScanner({ open, onClose, onResult }: { open: boolean; onClose
         setError('Caméra indisponible sur cet appareil ou ce navigateur.');
         return;
       }
-      const Detector = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => DetectorLike }).BarcodeDetector;
+      const Detector = (window as unknown as { BarcodeDetector?: (new (o: { formats: string[] }) => DetectorLike) & { getSupportedFormats?: () => Promise<string[]> } }).BarcodeDetector;
+      // Certains téléphones annoncent BarcodeDetector sans savoir lire les EAN-13 : on vérifie.
+      const nativeOk = !!Detector && (await Detector.getSupportedFormats?.().then((f) => f.includes('ean_13')).catch(() => false));
       try {
-        if (Detector) {
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false,
+        });
+        if (stopped) return;
+        // Mise au point continue et léger zoom : un code-barres net se lit bien mieux.
+        const track = stream.getVideoTracks()[0];
+        const caps = (track?.getCapabilities?.() ?? {}) as { focusMode?: string[]; zoom?: { min: number; max: number } };
+        const adv: Record<string, unknown> = {};
+        if (caps.focusMode?.includes('continuous')) adv.focusMode = 'continuous';
+        if (caps.zoom) adv.zoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, 1.6));
+        if (Object.keys(adv).length) await track.applyConstraints({ advanced: [adv] } as MediaTrackConstraints).catch(() => {});
+        video.srcObject = stream;
+        await video.play();
+        setReady(true);
+
+        const started = Date.now();
+        const detector = nativeOk ? new Detector!({ formats: ['ean_13'] }) : null;
+        const { BrowserMultiFormatReader } = await import('@zxing/browser');
+        const { DecodeHintType, BarcodeFormat } = await import('@zxing/library');
+        const hints = new Map();
+        hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13]);
+        hints.set(DecodeHintType.TRY_HARDER, true);
+        const zx = new BrowserMultiFormatReader(hints);
+        const canvas = document.createElement('canvas');
+        let tick = 0;
+        const loop = async () => {
           if (stopped) return;
-          video.srcObject = stream;
-          await video.play();
-          setReady(true);
-          const detector = new Detector({ formats: ['ean_13'] });
-          const loop = async () => {
-            if (stopped) return;
-            try {
+          tick++;
+          try {
+            if (detector) {
               const res = await detector.detect(video);
-              found(res.map((r) => r.rawValue));
-            } catch {
-              /* image pas encore prête */
+              if (res.length) found(res.map((r) => r.rawValue));
             }
-            raf = window.setTimeout(loop, 180) as unknown as number;
-          };
-          loop();
-        } else {
-          const { BrowserMultiFormatReader } = await import('@zxing/browser');
-          const reader = new BrowserMultiFormatReader();
-          const controls = await reader.decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (result) => {
-            if (result) found([result.getText()]);
-          });
-          zxingStop = () => controls.stop();
-          if (stopped) zxingStop();
-          setReady(true);
-        }
+            // ZXing : seul lecteur s'il n'y a pas de détecteur natif, sinon renfort après 3 s sans lecture.
+            if (!stopped && (!detector || (Date.now() - started > 3000 && tick % 2 === 0)) && video.videoWidth) {
+              // Bande centrale (où est le cadre), agrandie : plus rapide et plus fiable.
+              const w = video.videoWidth;
+              const h = video.videoHeight;
+              const cw = Math.round(w * 0.8);
+              const ch = Math.round(h * 0.45);
+              canvas.width = cw;
+              canvas.height = ch;
+              canvas.getContext('2d', { willReadFrequently: true })!.drawImage(video, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cw, ch);
+              try {
+                found([zx.decodeFromCanvas(canvas).getText()]);
+              } catch {
+                /* rien lu sur cette image */
+              }
+            }
+          } catch {
+            /* image pas encore prête */
+          }
+          raf = window.setTimeout(loop, detector ? 150 : 120) as unknown as number;
+        };
+        loop();
       } catch (e) {
         const name = (e as Error).name;
         setError(
@@ -85,10 +118,17 @@ export function WebScanner({ open, onClose, onResult }: { open: boolean; onClose
     return () => {
       stopped = true;
       clearTimeout(raf);
-      zxingStop?.();
       stream?.getTracks().forEach((t) => t.stop());
     };
   }, [open, onResult]);
+
+  const submitTyped = () => {
+    const c = cleanIsbn(typed);
+    if (!isIsbn(c)) return;
+    if (c.length === 13 && !isValidIsbn13(c)) return setHint('Ce numéro contient une erreur : vérifiez les chiffres.');
+    setTyped('');
+    onResult(c);
+  };
 
   return (
     <Sheet open={open} onClose={onClose} title="Scanner un ISBN" description="Placez le code-barres au dos du livre dans le cadre." size="sm">
@@ -113,7 +153,20 @@ export function WebScanner({ open, onClose, onResult }: { open: boolean; onClose
           </div>
         )}
       </div>
-      <p className="mt-3 text-center text-xs text-muted">{hint ?? 'La lecture est automatique. Vous pouvez aussi taper l’ISBN dans la recherche.'}</p>
+      <p className="mt-3 text-center text-xs text-muted">{hint ?? 'La lecture est automatique : tenez le livre à 15 cm, bien éclairé.'}</p>
+      <div className="mt-4 flex gap-2">
+        <Input
+          inputMode="numeric"
+          placeholder="Ou tapez les chiffres sous le code-barres"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && submitTyped()}
+          aria-label="ISBN"
+        />
+        <Button variant="soft" onClick={submitTyped} disabled={!isIsbn(typed)}>
+          OK
+        </Button>
+      </div>
     </Sheet>
   );
 }

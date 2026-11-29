@@ -89,6 +89,11 @@ export function AddBookSheet() {
         if (scannedRef.current && cleanIsbn(q) === scannedRef.current) {
           scannedRef.current = null;
           if (r.length) pick({ ...r[0], isbn: r[0].isbn ?? cleanIsbn(q) });
+          else {
+            // Livre absent des catalogues : fiche manuelle avec l'ISBN, la photo de couverture fera le reste.
+            toast.info('Livre introuvable dans les catalogues', { description: 'Prenez la couverture en photo : le titre et le genre seront lus.' });
+            setDraft({ isbn: cleanIsbn(q), status: status ?? 'toread', ...(forSeries ? { series: forSeries.name, seriesIndex: forSeries.index } : {}) });
+          }
         }
       })
       .catch((e: Error) => {
