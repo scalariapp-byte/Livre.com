@@ -1,5 +1,8 @@
 import { Camera, ImagePlus, Link2, Search, Trash2 } from 'lucide-react';
 import { CoverCropper } from './CoverCropper';
+import { CoverScan, type ScanState } from './CoverScan';
+import { recognizeCover } from '@/lib/coverOcr';
+import type { BookSearchResult } from '@/lib/bookApi';
 import { CoverPicker } from './CoverPicker';
 import { useRef, useState, type FormEvent } from 'react';
 import type { Book, ReadingStatus } from '@/types';
@@ -67,6 +70,8 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
+  const [scan, setScan] = useState<ScanState>({ phase: 'idle' });
+  const scanId = useRef(0);
 
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
     setV((s) => ({ ...s, [k]: val }));
@@ -77,6 +82,41 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
     if (!file) return;
     if (!file.type.startsWith('image/')) return toast.error('Le fichier sélectionné n’est pas une image.');
     setCropFile(file);
+  };
+
+  /** Lit la photo de couverture pour retrouver le livre (titre, auteur, genre…). */
+  const runScan = async (image: string) => {
+    const id = ++scanId.current;
+    setScan({ phase: 'reading' });
+    try {
+      const m = await recognizeCover(image);
+      if (id !== scanId.current) return;
+      if (m.book) return setScan({ phase: 'found', book: m.book });
+      if (m.genreHint) {
+        setV((s) => (s.genre ? s : { ...s, genre: m.genreHint! }));
+        return setScan({ phase: 'genre', genre: m.genreHint });
+      }
+      setScan({ phase: 'none' });
+    } catch {
+      if (id === scanId.current) setScan({ phase: 'none' });
+    }
+  };
+
+  const acceptScan = (r: BookSearchResult) => {
+    setV((s) => ({
+      ...s,
+      title: s.title.trim() ? s.title : r.title,
+      authors: s.authors.trim() ? s.authors : r.authors.join(', '),
+      genre: s.genre || r.genre || '',
+      pageCount: s.pageCount && s.pageCount !== '0' ? s.pageCount : r.pageCount ? String(r.pageCount) : s.pageCount,
+      isbn: s.isbn || r.isbn || '',
+      publisher: s.publisher || r.publisher || '',
+      publishedYear: s.publishedYear || r.publishedYear || '',
+      description: s.description || r.description || '',
+    }));
+    setErrors({});
+    setScan({ phase: 'idle' });
+    toast.success('Livre reconnu', { description: r.genre ? `Genre : ${r.genre}` : r.title });
   };
 
   const submit = (e: FormEvent) => {
@@ -156,6 +196,7 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
           set('coverUrl', url);
           setCoverTouched(true);
           setCropFile(null);
+          if (!v.title.trim() || !v.genre) runScan(url);
         }}
       />
       <div className="flex gap-4">
@@ -185,6 +226,7 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
           )}
         </div>
       </div>
+      <CoverScan state={scan} onAccept={acceptScan} onDismiss={() => setScan({ phase: 'idle' })} />
       {showUrl && (
         <Field label="URL de la couverture" error={errors.coverUrl}>
           {(id) => (
