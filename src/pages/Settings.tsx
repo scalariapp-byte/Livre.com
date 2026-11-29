@@ -17,6 +17,7 @@ import { isNative, saveFile } from '@/lib/platform';
 import { GoalsSheet } from './Stats';
 import { THEMES } from '@/lib/themes';
 import { APP_VERSION, checkForUpdate, openUpdate } from '@/lib/updates';
+import { applyReady, checkLive, liveSupported } from '@/lib/liveUpdate';
 import { useUpdate } from '@/components/UpdateChecker';
 import { isIOS, promptInstall, useInstall } from '@/lib/install';
 import { getMeta, listSnapshots, markExported, restoreSnapshot, runAutoBackup, type BackupMeta, type Snapshot } from '@/lib/autoBackup';
@@ -149,6 +150,24 @@ export function SettingsPage() {
   const checkUpdate = async () => {
     setChecking(true);
     try {
+      // Android : la nouveauté s'installe directement, sans réinstaller l'APK.
+      if (liveSupported()) {
+        const build = await checkLive().catch(() => null);
+        if (build) {
+          toast.success('Mise à jour trouvée', { description: `Installation de la version 1.0.${build}…` });
+          await new Promise((r) => setTimeout(r, 900));
+          if (await applyReady()) return;
+        }
+      } else if (!isNative()) {
+        // Version web : recharge si une version plus récente est en ligne.
+        const html = await fetch('/', { cache: 'no-store' }).then((r) => r.text());
+        const current = [...document.querySelectorAll<HTMLScriptElement>('script[type=module][src]')].map((x) => new URL(x.src).pathname);
+        if (current.length && !current.some((src) => html.includes(src))) {
+          toast.success('Mise à jour trouvée', { description: 'L’application redémarre…' });
+          setTimeout(() => location.reload(), 900);
+          return;
+        }
+      }
       const u = await checkForUpdate();
       if (u) showUpdate(u);
       else toast.success('Vous avez la dernière version', { description: `Version ${APP_VERSION}` });
