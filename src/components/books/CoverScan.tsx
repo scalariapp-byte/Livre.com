@@ -27,6 +27,8 @@ interface Props {
 export function CoverScan({ state, onAccept, onDismiss, onSearch, onAmazon }: Props) {
   const initialQuery = ('query' in state && state.query) || '';
   const [q, setQ] = useState(initialQuery);
+  const [amazonOpened, setAmazonOpened] = useState(false);
+  const [amazonQuery, setAmazonQuery] = useState('');
   useEffect(() => setQ(initialQuery), [initialQuery]);
   return (
     <AnimatePresence initial={false}>
@@ -95,14 +97,26 @@ export function CoverScan({ state, onAccept, onDismiss, onSearch, onAmazon }: Pr
                       e.preventDefault(); // ne pas enregistrer le livre
                       if (q.trim()) onSearch(q.trim());
                     }}
-                    placeholder="Titre ou auteur"
+                    placeholder="Titre, auteur ou lien Amazon"
                     aria-label="Texte à rechercher"
                   />
+                  {amazonOpened && (
+                    <p className="rounded-xl bg-accent/10 px-3 py-2 text-xs leading-relaxed text-ink-2">
+                      Sur Amazon, ouvrez la fiche du livre → <b>Partager</b> → <b>Copier le lien</b>. Revenez ici, collez le lien dans le champ puis touchez <b>Rechercher</b> : le livre sera rempli.
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="soft" icon={<Search className="size-4" />} disabled={!q.trim()} onClick={() => onSearch(q.trim())}>
                       Rechercher
                     </Button>
-                    <Button size="sm" variant="outline" icon={<ExternalLink className="size-4" />} disabled={!q.trim()} onClick={() => onAmazon(q.trim())}>
+                    <Button size="sm" variant="outline" icon={<ExternalLink className="size-4" />} disabled={!q.trim() && !amazonOpened} onClick={() => {
+                        const query = q.trim() && !/https?:\/\//.test(q) ? q.trim() : amazonQuery;
+                        setAmazonQuery(query);
+                        setAmazonOpened(true);
+                        setQ('');
+                        onAmazon(query);
+                      }}
+                    >
                       Chercher sur Amazon
                     </Button>
                   </div>

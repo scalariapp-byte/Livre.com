@@ -3,6 +3,7 @@ import { CoverCropper } from './CoverCropper';
 import { CoverScan, type ScanState } from './CoverScan';
 import { openAmazonSearch, recognizeCover, scoreMatch, tokens } from '@/lib/coverOcr';
 import { searchBooks } from '@/lib/bookApi';
+import { readAmazonLink } from '@/lib/amazon';
 import type { BookSearchResult } from '@/lib/bookApi';
 import { CoverPicker } from './CoverPicker';
 import { useRef, useState, type FormEvent } from 'react';
@@ -108,6 +109,21 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
     const id = ++scanId.current;
     setScan({ phase: 'searching', query });
     try {
+      // Lien Amazon collé : on en tire l'ISBN (et le titre en secours).
+      const amz = await readAmazonLink(query);
+      if (id !== scanId.current) return;
+      if (amz) {
+        const found = amz.isbn ? (await searchBooks(amz.isbn).catch(() => []))[0] : undefined;
+        if (id !== scanId.current) return;
+        if (found) return setScan({ phase: 'found', book: { ...found, isbn: found.isbn ?? amz.isbn }, query });
+        if (amz.title || amz.isbn) {
+          setV((s) => ({ ...s, title: s.title.trim() ? s.title : amz.title ?? s.title, isbn: s.isbn || amz.isbn || '' }));
+          setScan({ phase: 'idle' });
+          return toast.success('Lien Amazon lu', { description: 'Titre et ISBN remplis ; le genre sera trouvé après l’enregistrement.' });
+        }
+        setScan({ phase: 'none', query });
+        return toast.info('Ce lien ne contient pas de livre', { description: 'Ouvrez la fiche du livre sur Amazon, puis copiez son lien.' });
+      }
       const results = await searchBooks(query);
       if (id !== scanId.current) return;
       const words = tokens(query);

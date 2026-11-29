@@ -110,12 +110,4 @@ export async function recognizeCover(image: string, signal?: AbortSignal): Promi
   return { book: best && best.s >= 0.5 ? best.r : null, genreHint, text, query: readingQuery(lines) };
 }
 
-/** Recherche Amazon (rayon livres) dans le navigateur. */
-export async function openAmazonSearch(query: string) {
-  const url = `https://www.amazon.fr/s?k=${encodeURIComponent(query.trim())}&i=stripbooks`;
-  const { Capacitor } = await import('@capacitor/core');
-  if (Capacitor.isNativePlatform()) {
-    const { Browser } = await import('@capacitor/browser');
-    await Browser.open({ url });
-  } else window.open(url, '_blank', 'noopener');
-}
+export { openAmazonSearch } from './amazon';

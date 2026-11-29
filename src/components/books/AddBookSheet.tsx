@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, BookPlus, Globe, PenLine, ScanBarcode, ScanLine, Search, WifiOff } from 'lucide-react';
+import { ArrowLeft, BookPlus, ExternalLink, Globe, PenLine, ScanBarcode, ScanLine, Search, WifiOff } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sheet } from '@/components/ui/Sheet';
@@ -15,6 +15,7 @@ import { useLibrary, type NewBook } from '@/store/useLibrary';
 import { useDebounced } from '@/lib/hooks';
 import { cleanIsbn, fetchOpenLibraryDescription, isIsbn, searchBooks, type BookSearchResult } from '@/lib/bookApi';
 import { canScanNative, scanIsbnNative } from '@/lib/scanner';
+import { findAmazonLink, openAmazonSearch, readAmazonLink } from '@/lib/amazon';
 import { WebScanner } from './WebScanner';
 import { STATUS_META } from '@/lib/constants';
 import { normalize } from '@/lib/utils';
@@ -65,6 +66,23 @@ export function AddBookSheet() {
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
+    // Lien Amazon collé dans la recherche : on cherche le livre par son ISBN.
+    if (findAmazonLink(q)) {
+      readAmazonLink(q)
+        .then(async (amz) => {
+          if (ctrl.signal.aborted || !amz) return;
+          const r = amz.isbn ? await searchBooks(amz.isbn, ctrl.signal).catch(() => []) : [];
+          if (ctrl.signal.aborted) return;
+          if (r.length) return pick({ ...r[0], isbn: r[0].isbn ?? amz.isbn });
+          if (amz.title || amz.isbn) {
+            toast.success('Lien Amazon lu', { description: 'Complétez la fiche ; le genre sera trouvé après l’enregistrement.' });
+            return setDraft({ title: amz.title, isbn: amz.isbn, status: status ?? 'toread' });
+          }
+          setError('Ce lien Amazon ne contient pas de livre. Ouvrez la fiche du livre puis copiez son lien.');
+        })
+        .finally(() => !ctrl.signal.aborted && setLoading(false));
+      return () => ctrl.abort();
+    }
     searchBooks(q, ctrl.signal)
       .then((r) => {
         setResults(r);
@@ -257,10 +275,18 @@ export function AddBookSheet() {
               ) : debounced.trim().length >= 2 ? (
                 <div className="py-12 text-center">
                   <p className="font-semibold">Aucun résultat</p>
-                  <p className="mt-1 text-sm text-muted">Essayez un autre titre ou ajoutez le livre à la main.</p>
-                  <Button variant="soft" className="mt-4" icon={<PenLine className="size-4" />} onClick={() => setDraft(manualDraft())}>
-                    Saisir manuellement
-                  </Button>
+                  <p className="mt-1 text-sm text-muted">Essayez un autre titre, cherchez sur Amazon ou ajoutez le livre à la main.</p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Button variant="soft" icon={<PenLine className="size-4" />} onClick={() => setDraft(manualDraft())}>
+                      Saisir manuellement
+                    </Button>
+                    <Button variant="outline" icon={<ExternalLink className="size-4" />} onClick={() => openAmazonSearch(debounced).catch(() => toast.error('Ouverture impossible'))}>
+                      Chercher sur Amazon
+                    </Button>
+                  </div>
+                  <p className="mx-auto mt-4 max-w-xs text-xs leading-relaxed text-muted">
+                    Sur Amazon, ouvrez le livre → <b>Partager</b> → <b>Copier le lien</b>, puis collez-le dans la recherche ci-dessus : la fiche se remplit.
+                  </p>
                 </div>
               ) : (
                 <div className="py-10 text-center text-sm text-muted">
