@@ -57,3 +57,18 @@ describe('catalogue BnF', () => {
     expect(b.genre).toBeTruthy();
   });
 });
+
+import { cleanSummary, titleOverlap } from '@/lib/summary';
+
+describe('résumé', () => {
+  it('nettoie le HTML et coupe les textes trop longs', () => {
+    expect(cleanSummary('<p>Un jeune écrivain enquête sur la disparition d&#39;une adolescente dans le New Hampshire.</p>')).toBe("Un jeune écrivain enquête sur la disparition d'une adolescente dans le New Hampshire.");
+    expect(cleanSummary('Trop court')).toBeUndefined();
+    const long = ('Phrase de test assez longue pour remplir. ').repeat(80);
+    expect(cleanSummary(long)!.length).toBeLessThanOrEqual(1503);
+  });
+  it('compare les titres', () => {
+    expect(titleOverlap('La Vérité sur l’affaire Harry Quebert', "La vérité sur l'affaire Harry Quebert (roman)")).toBe(1);
+    expect(titleOverlap('Dune', 'Le Hobbit')).toBe(0);
+  });
+});

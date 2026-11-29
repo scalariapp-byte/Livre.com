@@ -43,6 +43,8 @@ export interface Book {
   genreManual?: boolean;
   /** Un genre général (« Roman ») a déjà été revérifié. */
   genreRefined?: boolean;
+  /** Résumé déjà cherché automatiquement (une seule fois par livre). */
+  summaryChecked?: boolean;
   /** Couleur de tranche extraite de la couverture, et couverture analysée. */
   spineColor?: string;
   /** Position choisie par l'utilisateur sur l'étagère (tri « Mon rangement »). */

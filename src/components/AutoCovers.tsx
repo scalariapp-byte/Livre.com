@@ -153,3 +153,35 @@ export function AutoGenres() {
 
   return null;
 }
+
+/** Ajoute le résumé des livres qui n'en ont pas (une seule recherche par livre). */
+export function AutoSummaries() {
+  const needs = (b: Book) => !b.description?.trim() && !b.summaryChecked && !!b.title;
+  const pending = useLibrary((s) => s.books.filter(needs).length);
+  const running = useRef(false);
+
+  useEffect(() => {
+    if (!pending || running.current || !navigator.onLine) return;
+    running.current = true;
+    let cancelled = false;
+    (async () => {
+      await new Promise((r) => setTimeout(r, 8000)); // après les couvertures et les genres
+      const { findSummary } = await import('@/lib/summary');
+      const queue = useLibrary.getState().books.filter(needs).slice(0, 15);
+      for (const b of queue) {
+        if (cancelled) break;
+        const d = await findSummary(b).catch(() => undefined);
+        const still = useLibrary.getState().books.find((x) => x.id === b.id);
+        if (still && !still.description?.trim()) useLibrary.getState().patchBook(b.id, { ...(d ? { description: d } : {}), summaryChecked: true });
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+      running.current = false;
+    })();
+    return () => {
+      cancelled = true;
+      running.current = false;
+    };
+  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return null;
+}

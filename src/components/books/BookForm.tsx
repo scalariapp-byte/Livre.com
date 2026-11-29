@@ -4,9 +4,11 @@ import { CoverScan, type ScanState } from './CoverScan';
 import { openAmazonSearch, recognizeCover, scoreMatch, tokens } from '@/lib/coverOcr';
 import { searchBooks } from '@/lib/bookApi';
 import { readAmazonLink } from '@/lib/amazon';
+import { findSummary } from '@/lib/summary';
+import { Loader2, Wand2 } from 'lucide-react';
 import type { BookSearchResult } from '@/lib/bookApi';
 import { CoverPicker } from './CoverPicker';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Book, ReadingStatus } from '@/types';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
 import { Button } from '@/components/ui/Button';
@@ -74,6 +76,24 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [scan, setScan] = useState<ScanState>({ phase: 'idle' });
   const scanId = useRef(0);
+  // Résumé arrivé après l'ouverture du formulaire (recherche en arrière-plan) : on l'ajoute s'il est vide.
+  useEffect(() => {
+    if (initial.description) setV((s) => (s.description.trim() ? s : { ...s, description: initial.description! }));
+  }, [initial.description]);
+  const [summaryState, setSummaryState] = useState<'idle' | 'loading' | 'none'>('idle');
+
+  /** Cherche et pré-remplit le résumé (sans écraser un texte déjà saisi). */
+  const fetchSummary = async (ref: { title: string; authors: string[]; isbn?: string }, manual = false) => {
+    if (!ref.title.trim()) return manual && toast.info('Indiquez d’abord le titre');
+    setSummaryState('loading');
+    const d = await findSummary(ref).catch(() => undefined);
+    if (d) {
+      setV((s) => (s.description.trim() ? s : { ...s, description: d }));
+      setSummaryState('idle');
+    } else {
+      setSummaryState(manual ? 'none' : 'idle');
+    }
+  };
 
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => {
     setV((s) => ({ ...s, [k]: val }));
@@ -149,6 +169,7 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
     }));
     setErrors({});
     setScan({ phase: 'idle' });
+    if (!r.description && !v.description.trim()) fetchSummary({ title: v.title.trim() || r.title, authors: v.authors.trim() ? v.authors.split(',').map((a) => a.trim()) : r.authors, isbn: v.isbn || r.isbn });
     toast.success('Livre reconnu', { description: r.genre ? `Genre : ${r.genre}` : r.title });
   };
 
@@ -442,9 +463,27 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
         </Field>
       )}
 
-      <Field label="Description" error={errors.description} optional>
-        {(id) => <Textarea id={id} value={v.description} onChange={(e) => set('description', e.target.value)} placeholder="Résumé, 4e de couverture…" />}
+      <Field label="Résumé" error={errors.description} optional>
+        {(id) => (
+          <div className="relative">
+            <Textarea id={id} value={v.description} onChange={(e) => set('description', e.target.value)} placeholder={summaryState === 'loading' ? 'Recherche du résumé…' : 'Résumé, 4e de couverture…'} />
+            {summaryState === 'loading' && <Loader2 className="absolute right-3 top-3 size-4 animate-spin text-muted" />}
+          </div>
+        )}
       </Field>
+      {!v.description.trim() && summaryState !== 'loading' && (
+        <div className="-mt-3 flex items-center gap-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Wand2 className="size-4" />}
+            onClick={() => fetchSummary({ title: v.title, authors: v.authors.split(',').map((a) => a.trim()).filter(Boolean), isbn: v.isbn || undefined }, true)}
+          >
+            Trouver le résumé
+          </Button>
+          {summaryState === 'none' && <span className="text-xs text-muted">Aucun résumé trouvé en ligne.</span>}
+        </div>
+      )}
 
       <details className="group rounded-2xl border border-line/80 px-4 py-3 [&_summary::-webkit-details-marker]:hidden">
         <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium text-ink-2">

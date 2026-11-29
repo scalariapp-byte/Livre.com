@@ -9,7 +9,7 @@ import { ProgressSheet, TimerFinishSheet } from '@/components/books/ProgressShee
 import { ReflectionSheet } from '@/components/books/ReflectionSheet';
 import { ShelfPicker } from '@/components/books/ShelfPicker';
 import { GlobalCoverPicker } from '@/components/books/CoverPicker';
-import { AutoCovers, AutoGenres, SpineColors } from '@/components/AutoCovers';
+import { AutoCovers, AutoGenres, AutoSummaries, SpineColors } from '@/components/AutoCovers';
 import { BadgeWatcher, Celebration } from '@/components/Celebration';
 import { AutoBackupRunner } from '@/components/AutoBackupRunner';
 import { LiveUpdateRunner } from '@/components/LiveUpdateRunner';
@@ -104,6 +104,7 @@ export default function App() {
             <AutoCovers />
             <SpineColors />
             <AutoGenres />
+            <AutoSummaries />
             <Celebration />
             <BadgeWatcher />
             <AutoBackupRunner />
