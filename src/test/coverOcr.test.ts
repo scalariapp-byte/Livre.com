@@ -72,3 +72,16 @@ describe('résumé', () => {
     expect(titleOverlap('Dune', 'Le Hobbit')).toBe(0);
   });
 });
+
+describe('résumé BnF', () => {
+  it('lit le résumé de l’éditeur dans la notice', () => {
+    const xml = `<r xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"><oai_dc:dc>
+      <dc:title>Le livre des Baltimore / Joël Dicker</dc:title>
+      <dc:description>Bibliogr. p. 470</dc:description>
+      <dc:description>Jusqu'au jour du Drame, il y avait deux familles Goldman. Les Goldman-de-Baltimore et les Goldman-de-Montclair. Marcus raconte.</dc:description>
+      <dc:identifier>ISBN 978-2-87706-947-1</dc:identifier></oai_dc:dc></r>`;
+    const [b] = parseBnf(xml, '');
+    expect(b.description).toMatch(/^Jusqu'au jour du Drame/);
+    expect(b.isbn).toBe('9782877069471');
+  });
+});

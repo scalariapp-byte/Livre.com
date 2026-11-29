@@ -159,7 +159,9 @@ export function AutoGenres() {
 
 /** Ajoute le résumé des livres qui n'en ont pas (une seule recherche par livre). */
 export function AutoSummaries() {
-  const needs = (b: Book) => !b.description?.trim() && !b.summaryChecked && !!b.title;
+  // summaryV : version de la recherche ; l'augmenter relance les livres restés sans résumé.
+  const SUMMARY_V = 2;
+  const needs = (b: Book) => !b.description?.trim() && !!b.title && (b.summaryV ?? (b.summaryChecked ? 1 : 0)) < SUMMARY_V;
   const pending = useLibrary((s) => s.books.filter(needs).length);
   const running = useRef(false);
 
@@ -169,13 +171,16 @@ export function AutoSummaries() {
     let cancelled = false;
     (async () => {
       await new Promise((r) => setTimeout(r, 8000)); // après les couvertures et les genres
-      const { findSummary } = await import('@/lib/summary');
+      const { findSummaryDetailed } = await import('@/lib/summary');
       const queue = useLibrary.getState().books.filter(needs).slice(0, 15);
       for (const b of queue) {
         if (cancelled) break;
-        const d = await findSummary(b).catch(() => undefined);
+        const r = await findSummaryDetailed(b).catch(() => ({ text: undefined, complete: false }));
         const still = useLibrary.getState().books.find((x) => x.id === b.id);
-        if (still && !still.description?.trim()) useLibrary.getState().patchBook(b.id, { ...(d ? { description: d } : {}), summaryChecked: true });
+        // Échec réseau ou quota : on ne marque pas le livre, il sera réessayé au prochain lancement.
+        if (still && !still.description?.trim() && (r.text || r.complete)) {
+          useLibrary.getState().patchBook(b.id, { ...(r.text ? { description: r.text } : {}), summaryChecked: true, summaryV: SUMMARY_V });
+        }
         await new Promise((r) => setTimeout(r, 1200));
       }
       running.current = false;

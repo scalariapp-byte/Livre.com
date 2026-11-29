@@ -47,6 +47,7 @@ export interface Book {
   summaryChecked?: boolean;
   /** Version de la recherche automatique de couverture déjà faite. */
   coverV?: number;
+  summaryV?: number;
   /** Couleur de tranche extraite de la couverture, et couverture analysée. */
   spineColor?: string;
   /** Position choisie par l'utilisateur sur l'étagère (tri « Mon rangement »). */

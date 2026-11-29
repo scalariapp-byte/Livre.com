@@ -1,4 +1,4 @@
-import { fetchOpenLibraryDescription } from './bookApi';
+import { bnfByIsbn, bnfByTitle, fetchOpenLibraryDescription } from './bookApi';
 
 /**
  * Trouve le résumé d'un livre : Google Livres (4e de couverture), puis Open Library,
@@ -49,14 +49,11 @@ export function cleanSummary(text?: string): string | undefined {
   return cut.slice(0, Math.max(cut.lastIndexOf('. '), 1000) + 1).trim() + ' …';
 }
 
+/** Lecture JSON : null si la ressource n'existe pas, erreur si le service est indisponible (quota, réseau). */
 async function json<T>(url: string, signal?: AbortSignal): Promise<T | null> {
-  try {
-    const r = await fetch(url, { signal });
-    return r.ok ? ((await r.json()) as T) : null;
-  } catch (e) {
-    if ((e as Error).name === 'AbortError') throw e;
-    return null;
-  }
+  const r = await fetch(url, { signal });
+  if (r.status === 429 || r.status >= 500) throw new Error(`HTTP ${r.status}`);
+  return r.ok ? ((await r.json()) as T) : null;
 }
 
 async function fromGoogle(b: Ref, signal?: AbortSignal) {
@@ -108,14 +105,40 @@ async function fromWikipedia(b: Ref, signal?: AbortSignal) {
   return undefined;
 }
 
-export async function findSummary(b: Ref, signal?: AbortSignal): Promise<string | undefined> {
-  if (!b.title?.trim()) return undefined;
-  for (const source of [fromGoogle, fromOpenLibrary, fromWikipedia]) {
-    const d = await source(b, signal).catch((e) => {
-      if ((e as Error).name === 'AbortError') throw e;
-      return undefined;
-    });
+/** BnF : résumé de l'éditeur, par ISBN puis par titre + auteur. */
+async function fromBnf(b: Ref, signal?: AbortSignal) {
+  if (b.isbn) {
+    const r = await bnfByIsbn(b.isbn, signal);
+    const d = cleanSummary(r.find((x) => x.description)?.description);
     if (d) return d;
   }
-  return undefined;
+  const hits = await bnfByTitle(b.title, b.authors?.[0], signal);
+  const hit = hits.filter((h) => h.description && titleOverlap(b.title, h.title) >= 0.6).sort((x, y) => y.description!.length - x.description!.length)[0];
+  return cleanSummary(hit?.description);
+}
+
+export interface SummaryResult {
+  text?: string;
+  /** Toutes les sources ont répondu (vrai « pas de résumé » plutôt qu'un échec réseau / quota). */
+  complete: boolean;
+}
+
+export async function findSummaryDetailed(b: Ref, signal?: AbortSignal): Promise<SummaryResult> {
+  if (!b.title?.trim()) return { complete: true };
+  let failures = 0;
+  for (const source of [fromGoogle, fromBnf, fromOpenLibrary, fromWikipedia]) {
+    try {
+      const d = await source(b, signal);
+      if (d) return { text: d, complete: true };
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e;
+      failures++;
+    }
+  }
+  // Une seule source en panne (souvent le quota Google) : les autres ont répondu, on considère la recherche faite.
+  return { complete: failures <= 1 };
+}
+
+export async function findSummary(b: Ref, signal?: AbortSignal): Promise<string | undefined> {
+  return (await findSummaryDetailed(b, signal)).text;
 }

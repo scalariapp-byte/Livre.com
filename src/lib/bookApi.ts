@@ -191,20 +191,33 @@ async function openLibraryEdition(isbn: string, signal?: AbortSignal): Promise<B
 }
 
 /** Catalogue de la BnF (dépôt légal : presque tous les livres publiés en France). */
-async function bnfByIsbn(isbn: string, signal?: AbortSignal): Promise<BookSearchResult[]> {
+export async function bnfByIsbn(isbn: string, signal?: AbortSignal): Promise<BookSearchResult[]> {
+  return parseBnf(await bnfQuery({ isbn }, signal), isbn);
+}
+
+/** Recherche BnF par titre (+ auteur) : sert surtout à récupérer le résumé de l'éditeur. */
+export async function bnfByTitle(title: string, author?: string, signal?: AbortSignal): Promise<BookSearchResult[]> {
+  return parseBnf(await bnfQuery({ title, author }, signal), '');
+}
+
+const bnfCql = (q: { isbn?: string; title?: string; author?: string }) => {
+  const clean = (t: string) => t.replace(/["\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (q.isbn) return `bib.isbn adj "${q.isbn}"`;
+  return `bib.title all "${clean(q.title ?? '')}"${q.author ? ` and bib.author all "${clean(q.author)}"` : ''} and bib.doctype any "a"`;
+};
+
+async function bnfQuery(q: { isbn?: string; title?: string; author?: string }, signal?: AbortSignal): Promise<string> {
   const { Capacitor, CapacitorHttp } = await import('@capacitor/core');
-  let xml: string;
   if (Capacitor.isNativePlatform()) {
-    const query = encodeURIComponent(`bib.isbn adj "${isbn}"`);
-    const r = await CapacitorHttp.get({ url: `https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=${query}&recordSchema=dublincore&maximumRecords=3`, responseType: 'text' });
+    const url = `https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=${encodeURIComponent(bnfCql(q))}&recordSchema=dublincore&maximumRecords=5`;
+    const r = await CapacitorHttp.get({ url, responseType: 'text' });
     if (r.status !== 200) throw new BookApiError(`erreur ${r.status}`);
-    xml = String(r.data);
-  } else {
-    const r = await fetch(`/api/bnf?isbn=${isbn}`, { signal });
-    if (!r.ok) throw new BookApiError(r.status === 404 ? 'relais absent' : `erreur ${r.status}`);
-    xml = await r.text();
+    return String(r.data);
   }
-  return parseBnf(xml, isbn);
+  const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
+  const r = await fetch(`/api/bnf?${params}`, { signal });
+  if (!r.ok) throw new BookApiError(r.status === 404 ? 'relais absent' : `erreur ${r.status}`);
+  return r.text();
 }
 
 /** Lit la réponse Dublin Core de la BnF. */
@@ -228,21 +241,26 @@ export function parseBnf(xml: string, isbn: string): BookSearchResult[] {
     const pages = all('format').join(' ').match(/(\d+)\s*p\./)?.[1];
     const subjects = all('subject');
     const title = main.trim();
+    // Résumé de l'éditeur (souvent présent pour les livres récents), en écartant les notes techniques.
+    const description = all('description')
+      .filter((d) => d.length > 80 && !/^(bibliogr|index|notes?|trad\.|texte en|titre original)/i.test(d))
+      .sort((x, y) => y.length - x.length)[0];
     out.push({
-      sourceId: `bnf:${isbn}:${out.length}`,
+      sourceId: `bnf:${isbn || title}:${out.length}`,
       source: 'openlibrary',
       title,
       subtitle: subtitle && !/^roman$/i.test(subtitle) ? subtitle : undefined,
       authors: [...new Set(authors)].slice(0, 3),
       pageCount: pages ? Number(pages) : undefined,
-      isbn,
+      isbn: isbn || all('identifier').map((x) => x.replace(/[^0-9X]/gi, '')).find((x) => /^97[89]\d{10}$/.test(x)),
       publisher: publisherRaw?.replace(/\s*\(.*\)\s*/, '').split(/[;,]/)[0].trim() || undefined,
       publishedYear: all('date')[0]?.match(/\d{4}/)?.[0],
       language: all('language')[0]?.slice(0, 2),
-      genre: detectGenre({ subjects, title, subtitle, description: /roman/i.test(rawTitle) ? 'roman' : undefined }),
+      description,
+      genre: detectGenre({ subjects, title, subtitle, description: [description, /roman/i.test(rawTitle) ? 'roman' : ''].filter(Boolean).join(' ') || undefined }),
     });
   }
-  return out.slice(0, 1);
+  return isbn ? out.slice(0, 1) : out;
 }
 
 /** Récupère la description d'une œuvre Open Library (la recherche ne la renvoie pas). */
