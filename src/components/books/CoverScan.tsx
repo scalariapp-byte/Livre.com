@@ -1,4 +1,6 @@
-import { Check, Loader2, ScanText, Sparkles, X } from 'lucide-react';
+import { Check, ExternalLink, Loader2, ScanText, Search, Sparkles, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Input } from '@/components/ui/Field';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Button } from '@/components/ui/Button';
 import type { BookSearchResult } from '@/lib/bookApi';
@@ -6,18 +8,26 @@ import type { BookSearchResult } from '@/lib/bookApi';
 export type ScanState =
   | { phase: 'idle' }
   | { phase: 'reading' }
-  | { phase: 'found'; book: BookSearchResult }
-  | { phase: 'genre'; genre: string }
-  | { phase: 'none' };
+  | { phase: 'found'; book: BookSearchResult; query?: string }
+  | { phase: 'genre'; genre: string; query: string }
+  | { phase: 'none'; query: string }
+  | { phase: 'searching'; query: string };
 
 interface Props {
   state: ScanState;
   onAccept: (b: BookSearchResult) => void;
   onDismiss: () => void;
+  /** Relance la recherche dans l'app avec un texte corrigé. */
+  onSearch: (query: string) => void;
+  /** Ouvre la recherche Amazon. */
+  onAmazon: (query: string) => void;
 }
 
 /** Résultat de la lecture de la photo de couverture, sous l'aperçu. */
-export function CoverScan({ state, onAccept, onDismiss }: Props) {
+export function CoverScan({ state, onAccept, onDismiss, onSearch, onAmazon }: Props) {
+  const initialQuery = ('query' in state && state.query) || '';
+  const [q, setQ] = useState(initialQuery);
+  useEffect(() => setQ(initialQuery), [initialQuery]);
   return (
     <AnimatePresence initial={false}>
       {state.phase !== 'idle' && (
@@ -29,11 +39,11 @@ export function CoverScan({ state, onAccept, onDismiss }: Props) {
           className="rounded-2xl border border-line bg-surface-2/60 p-3.5"
           role="status"
         >
-          {state.phase === 'reading' && (
+          {(state.phase === 'reading' || state.phase === 'searching') && (
             <div className="flex items-center gap-3 text-sm">
               <Loader2 className="size-5 shrink-0 animate-spin text-accent" />
               <div>
-                <p className="font-medium">Lecture de la couverture…</p>
+                <p className="font-medium">{state.phase === 'reading' ? 'Lecture de la couverture…' : 'Recherche du livre…'}</p>
                 <p className="text-xs text-muted">Recherche du titre, de l’auteur et du genre. La première fois peut prendre quelques secondes.</p>
               </div>
             </div>
@@ -71,11 +81,32 @@ export function CoverScan({ state, onAccept, onDismiss }: Props) {
               <div className="min-w-0 flex-1">
                 {state.phase === 'genre' ? (
                   <p>
-                    Genre détecté sur la couverture : <b>{state.genre}</b>. Indiquez le titre, le reste sera complété.
+                    Livre non trouvé, mais genre détecté sur la couverture : <b>{state.genre}</b>.
                   </p>
                 ) : (
-                  <p className="text-muted">Couverture non reconnue. Indiquez le titre : le genre sera trouvé automatiquement après l’enregistrement.</p>
+                  <p className="text-muted">Livre non trouvé automatiquement. Corrigez le titre lu si besoin, puis relancez ou cherchez sur Amazon.</p>
                 )}
+                <div className="mt-2.5 flex flex-col gap-2">
+                  <Input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault(); // ne pas enregistrer le livre
+                      if (q.trim()) onSearch(q.trim());
+                    }}
+                    placeholder="Titre ou auteur"
+                    aria-label="Texte à rechercher"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="soft" icon={<Search className="size-4" />} disabled={!q.trim()} onClick={() => onSearch(q.trim())}>
+                      Rechercher
+                    </Button>
+                    <Button size="sm" variant="outline" icon={<ExternalLink className="size-4" />} disabled={!q.trim()} onClick={() => onAmazon(q.trim())}>
+                      Chercher sur Amazon
+                    </Button>
+                  </div>
+                </div>
               </div>
               <button type="button" onClick={onDismiss} aria-label="Fermer" className="text-muted">
                 <X className="size-4" />

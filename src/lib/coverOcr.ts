@@ -14,6 +14,8 @@ export interface CoverMatch {
   /** Genre deviné à partir du texte imprimé (« Thriller », « Roman policier »…), si aucun livre n'est reconnu. */
   genreHint?: string;
   text: string;
+  /** Texte principal lu (titre / auteur), pour relancer une recherche. */
+  query: string;
 }
 
 const NOISE = new Set(
@@ -59,11 +61,24 @@ async function readLines(image: string): Promise<Line[]> {
   // Modèle français compact (≈ 0,7 Mo, téléchargé une fois puis gardé dans l'appareil) ; lit aussi les titres anglais.
   const worker = await createWorker('fra', 1, { langPath: 'https://cdn.jsdelivr.net/npm/@tesseract.js-data/fra@1.0.0/4.0.0_best_int' });
   try {
-    const { data } = await worker.recognize(image);
+    // rotateAuto : redresse une photo légèrement penchée (sinon des lignes du titre se perdent).
+    const { data } = await worker.recognize(image, { rotateAuto: true });
     return (data.lines ?? []).map((l) => ({ text: cleanLine(l.text), height: l.bbox.y1 - l.bbox.y0, conf: l.confidence })).filter((l) => l.text && l.conf > 40);
   } finally {
     await worker.terminate();
   }
+}
+
+/** Les plus gros textes, dans l'ordre de lecture (auteur, titre…), limités à 12 mots. */
+function readingQuery(lines: Line[]) {
+  const big = [...lines].sort((a, b) => b.height - a.height).slice(0, 4);
+  return lines
+    .filter((l) => big.includes(l))
+    .map((l) => l.text)
+    .join(' ')
+    .split(/\s+/)
+    .slice(0, 12)
+    .join(' ');
 }
 
 export async function recognizeCover(image: string, signal?: AbortSignal): Promise<CoverMatch> {
@@ -71,7 +86,7 @@ export async function recognizeCover(image: string, signal?: AbortSignal): Promi
   const text = lines.map((l) => l.text).join('\n');
   const words = tokens(text);
   const genreHint = guessGenreFromText(text);
-  if (!words.size) return { book: null, genreHint, text };
+  if (!words.size) return { book: null, genreHint, text, query: '' };
 
   const byHeight = [...lines].sort((a, b) => b.height - a.height);
   const queries = [
@@ -92,5 +107,15 @@ export async function recognizeCover(image: string, signal?: AbortSignal): Promi
     }
     if (best && best.s >= 1) break; // titre entièrement retrouvé sur la couverture
   }
-  return { book: best && best.s >= 0.5 ? best.r : null, genreHint, text };
+  return { book: best && best.s >= 0.5 ? best.r : null, genreHint, text, query: readingQuery(lines) };
+}
+
+/** Recherche Amazon (rayon livres) dans le navigateur. */
+export async function openAmazonSearch(query: string) {
+  const url = `https://www.amazon.fr/s?k=${encodeURIComponent(query.trim())}&i=stripbooks`;
+  const { Capacitor } = await import('@capacitor/core');
+  if (Capacitor.isNativePlatform()) {
+    const { Browser } = await import('@capacitor/browser');
+    await Browser.open({ url });
+  } else window.open(url, '_blank', 'noopener');
 }

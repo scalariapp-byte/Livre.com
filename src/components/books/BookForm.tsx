@@ -1,7 +1,8 @@
 import { Camera, ImagePlus, Link2, Search, Trash2 } from 'lucide-react';
 import { CoverCropper } from './CoverCropper';
 import { CoverScan, type ScanState } from './CoverScan';
-import { recognizeCover } from '@/lib/coverOcr';
+import { openAmazonSearch, recognizeCover, scoreMatch, tokens } from '@/lib/coverOcr';
+import { searchBooks } from '@/lib/bookApi';
 import type { BookSearchResult } from '@/lib/bookApi';
 import { CoverPicker } from './CoverPicker';
 import { useRef, useState, type FormEvent } from 'react';
@@ -91,14 +92,30 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
     try {
       const m = await recognizeCover(image);
       if (id !== scanId.current) return;
-      if (m.book) return setScan({ phase: 'found', book: m.book });
+      if (m.book) return setScan({ phase: 'found', book: m.book, query: m.query });
       if (m.genreHint) {
         setV((s) => (s.genre ? s : { ...s, genre: m.genreHint! }));
-        return setScan({ phase: 'genre', genre: m.genreHint });
+        return setScan({ phase: 'genre', genre: m.genreHint, query: m.query });
       }
-      setScan({ phase: 'none' });
+      setScan({ phase: 'none', query: m.query });
     } catch {
-      if (id === scanId.current) setScan({ phase: 'none' });
+      if (id === scanId.current) setScan({ phase: 'none', query: '' });
+    }
+  };
+
+  /** Nouvelle recherche avec le texte corrigé par l'utilisateur. */
+  const searchAgain = async (query: string) => {
+    const id = ++scanId.current;
+    setScan({ phase: 'searching', query });
+    try {
+      const results = await searchBooks(query);
+      if (id !== scanId.current) return;
+      const words = tokens(query);
+      const best = [...results].sort((a, b) => scoreMatch(b, words) - scoreMatch(a, words))[0];
+      setScan(best ? { phase: 'found', book: best, query } : { phase: 'none', query });
+      if (!best) toast.info('Toujours rien', { description: 'Essayez « Chercher sur Amazon ».' });
+    } catch {
+      if (id === scanId.current) setScan({ phase: 'none', query });
     }
   };
 
@@ -226,7 +243,13 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
           )}
         </div>
       </div>
-      <CoverScan state={scan} onAccept={acceptScan} onDismiss={() => setScan({ phase: 'idle' })} />
+      <CoverScan
+        state={scan}
+        onAccept={acceptScan}
+        onDismiss={() => setScan(scan.phase === 'found' ? { phase: 'none', query: scan.query ?? scan.book.title } : { phase: 'idle' })}
+        onSearch={searchAgain}
+        onAmazon={(q) => openAmazonSearch(q).catch(() => toast.error('Ouverture impossible'))}
+      />
       {showUrl && (
         <Field label="URL de la couverture" error={errors.coverUrl}>
           {(id) => (
