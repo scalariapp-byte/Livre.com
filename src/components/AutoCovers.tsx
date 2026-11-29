@@ -5,6 +5,9 @@ import { GENERIC_GENRES, detectGenre } from '@/lib/constants';
 import type { Book } from '@/types';
 
 const PER_RUN = 15;
+/** Version de la recherche de couvertures : l'augmenter relance les livres restés sans couverture. */
+const COVER_V = 2;
+const needsCover = (b: Book) => !b.coverChecked || (!b.coverUrl && (b.coverV ?? 1) < COVER_V);
 const DELAY = 1200;
 
 /**
@@ -12,7 +15,7 @@ const DELAY = 1200;
  * trouvée en ligne (ISBN d'abord, puis titre + auteur). Chaque livre n'est traité qu'une fois.
  */
 export function AutoCovers() {
-  const pending = useLibrary((s) => s.books.filter((b) => !b.coverChecked).length);
+  const pending = useLibrary((s) => s.books.filter(needsCover).length);
   const running = useRef(false);
 
   useEffect(() => {
@@ -22,18 +25,18 @@ export function AutoCovers() {
     (async () => {
       const queue = useLibrary
         .getState()
-        .books.filter((b) => !b.coverChecked)
+        .books.filter(needsCover)
         .slice(0, PER_RUN);
       for (const b of queue) {
         if (cancelled) break;
         try {
           if (b.coverUrl && (await probeImage(b.coverUrl))) {
-            useLibrary.getState().patchBook(b.id, { coverChecked: true });
+            useLibrary.getState().patchBook(b.id, { coverChecked: true, coverV: COVER_V });
             continue;
           }
           const candidates = await findCovers(b);
           let found: string | undefined;
-          for (const url of candidates.slice(0, 5)) {
+          for (const url of candidates.slice(0, 7)) {
             if (await probeImage(url)) {
               found = url;
               break;
@@ -42,8 +45,8 @@ export function AutoCovers() {
           const still = useLibrary.getState().books.find((x) => x.id === b.id);
           if (!still) continue;
           // Ne remplace jamais une couverture choisie entre-temps par l'utilisateur.
-          if (still.coverUrl !== b.coverUrl) useLibrary.getState().patchBook(b.id, { coverChecked: true });
-          else useLibrary.getState().patchBook(b.id, found ? { coverUrl: found, coverChecked: true } : { coverChecked: true });
+          if (still.coverUrl !== b.coverUrl) useLibrary.getState().patchBook(b.id, { coverChecked: true, coverV: COVER_V });
+          else useLibrary.getState().patchBook(b.id, found ? { coverUrl: found, coverChecked: true, coverV: COVER_V } : { coverChecked: true, coverV: COVER_V });
         } catch {
           break; // hors ligne ou quota : on réessaiera au prochain lancement
         }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { coverFallbacks } from '@/lib/covers';
 import { cn, hashString } from '@/lib/utils';
 
@@ -34,10 +34,14 @@ export function BookCover({ title, author, src, className, size = 'md' }: Props)
   const candidates = coverFallbacks(src);
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
+  // Réinitialisation pendant le rendu (et non dans un effet) : une image déjà en cache peut
+  // se charger avant l'exécution d'un effet, qui remettait alors « loaded » à faux pour de bon.
+  const [prevSrc, setPrevSrc] = useState(src);
+  if (prevSrc !== src) {
+    setPrevSrc(src);
     setAttempt(0);
     setLoaded(false);
-  }, [src]);
+  }
   const failed = attempt >= candidates.length;
   const current = candidates[attempt];
   const next = () => {
@@ -79,6 +83,10 @@ export function BookCover({ title, author, src, className, size = 'md' }: Props)
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
+          ref={(el) => {
+            // Image déjà chargée (cache) avant que React n'écoute « load ».
+            if (el?.complete && el.naturalWidth >= 10 && !loaded) setLoaded(true);
+          }}
           onLoad={(e) => {
             // Certaines API renvoient une image 1×1 quand la couverture n'existe pas.
             if ((e.currentTarget.naturalWidth || 0) < 10) next();

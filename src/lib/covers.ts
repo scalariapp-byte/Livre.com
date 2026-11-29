@@ -40,6 +40,24 @@ async function openLibraryCovers(params: string, signal?: AbortSignal): Promise<
   return (data.docs ?? []).filter((d) => d.cover_i).map((d) => `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg`);
 }
 
+function toIsbn10(isbn13: string) {
+  if (isbn13.length !== 13 || !isbn13.startsWith('978')) return isbn13.length === 10 ? isbn13 : undefined;
+  const core = isbn13.slice(3, 12);
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(core[i]) * (10 - i);
+  const c = (11 - (sum % 11)) % 11;
+  return core + (c === 10 ? 'X' : String(c));
+}
+
+/** Couvertures accessibles directement par ISBN (Open Library, Amazon). Une absence donne une image vide, écartée par probeImage. */
+export function isbnImageUrls(isbn: string): string[] {
+  const i10 = toIsbn10(isbn);
+  return [
+    `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`,
+    ...(i10 ? [`https://images-na.ssl-images-amazon.com/images/P/${i10}.01.LZZZZZZZ.jpg`, `https://covers.openlibrary.org/b/isbn/${i10}-L.jpg?default=false`] : []),
+  ];
+}
+
 /**
  * Cherche des couvertures candidates pour un livre : d'abord par ISBN (édition exacte),
  * puis par titre + auteur. Les sources en échec sont ignorées.
@@ -51,7 +69,8 @@ export async function findCovers(book: Pick<Book, 'title' | 'authors' | 'isbn'>,
   const tasks: Promise<string[]>[] = [];
   if (isbn) {
     tasks.push(googleCovers(`isbn:${isbn}`, signal));
-    tasks.push(Promise.resolve([`https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`]));
+    // Images directes par ISBN : ne dépendent d'aucun quota de recherche.
+    tasks.push(Promise.resolve(isbnImageUrls(isbn)));
   }
   if (title) {
     tasks.push(googleCovers(`intitle:${title}${author ? ` inauthor:${author}` : ''}`, signal));

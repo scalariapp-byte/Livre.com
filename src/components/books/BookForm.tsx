@@ -80,6 +80,9 @@ export function BookForm({ initial, submitLabel, onSubmit, onCancel, formId = 'b
   useEffect(() => {
     if (initial.description) setV((s) => (s.description.trim() ? s : { ...s, description: initial.description! }));
   }, [initial.description]);
+  useEffect(() => {
+    if (initial.coverUrl) setV((s) => (s.coverUrl ? s : { ...s, coverUrl: initial.coverUrl! }));
+  }, [initial.coverUrl]);
   const [summaryState, setSummaryState] = useState<'idle' | 'loading' | 'none'>('idle');
 
   /** Cherche et pré-remplit le résumé (sans écraser un texte déjà saisi). */

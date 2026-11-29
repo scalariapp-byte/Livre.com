@@ -17,6 +17,7 @@ import { cleanIsbn, fetchOpenLibraryDescription, isIsbn, searchBooks, type BookS
 import { canScanNative, scanIsbnNative } from '@/lib/scanner';
 import { lastIsbnReport } from '@/lib/bookApi';
 import { findSummary } from '@/lib/summary';
+import { isbnImageUrls, probeImage } from '@/lib/covers';
 import { findAmazonLink, openAmazonSearch, readAmazonLink } from '@/lib/amazon';
 import { WebScanner } from './WebScanner';
 import { STATUS_META } from '@/lib/constants';
@@ -166,6 +167,14 @@ export function AddBookSheet() {
       })(),
     };
     setDraft(base);
+    if (!r.coverUrl && r.isbn) {
+      // Pas de couverture dans le résultat (BnF, Open Library) : image directe par ISBN.
+      (async () => {
+        for (const url of isbnImageUrls(r.isbn!)) {
+          if (await probeImage(url)) return setDraft((d) => (d && d.title === r.title && !d.coverUrl ? { ...d, coverUrl: url } : d));
+        }
+      })();
+    }
     if (!r.description) {
       // Résumé pré-ajouté : Open Library (œuvre), sinon Google / Open Library / Wikipédia par titre.
       const desc = (r.source === 'openlibrary' && r.sourceId.startsWith('/works/') ? await fetchOpenLibraryDescription(r.sourceId) : undefined) ?? (await findSummary(r).catch(() => undefined));

@@ -119,6 +119,7 @@ const bookSchema = z.object({
   genreManual: z.boolean().optional(),
   genreRefined: z.boolean().optional(),
   summaryChecked: z.boolean().optional(),
+  coverV: z.number().optional(),
   spineColor: optStr,
   order: z.number().optional(),
   spineFor: optStr,

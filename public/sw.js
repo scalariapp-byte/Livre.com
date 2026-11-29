@@ -1,5 +1,5 @@
 /* Service worker Livre : app disponible hors ligne. */
-const CACHE = 'livre-v2';
+const CACHE = 'livre-v3';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -27,7 +27,7 @@ self.addEventListener('fetch', (e) => {
   }
 
   const sameOrigin = url.origin === self.location.origin;
-  const isCover = /covers\.openlibrary\.org|books\.google|googleusercontent/.test(url.host);
+  const isCover = /covers\.openlibrary\.org|books\.google|googleusercontent|ssl-images-amazon|media-amazon/.test(url.host);
   const isFont = /fonts\.(googleapis|gstatic)\.com/.test(url.host);
   if (!sameOrigin && !isCover && !isFont) return; // API de recherche : toujours le réseau
 

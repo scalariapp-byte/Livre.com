@@ -45,6 +45,8 @@ export interface Book {
   genreRefined?: boolean;
   /** Résumé déjà cherché automatiquement (une seule fois par livre). */
   summaryChecked?: boolean;
+  /** Version de la recherche automatique de couverture déjà faite. */
+  coverV?: number;
   /** Couleur de tranche extraite de la couverture, et couverture analysée. */
   spineColor?: string;
   /** Position choisie par l'utilisateur sur l'étagère (tri « Mon rangement »). */
