@@ -162,8 +162,9 @@ function TimerFocus({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 1.04 }}
       transition={{ duration: 0.25, ease: [0.2, 0.8, 0.2, 1] }}
-      className="fixed inset-0 z-40 flex flex-col bg-ink text-bg"
+      className="fixed inset-0 z-40 flex flex-col isolate overflow-hidden bg-[#15120F] text-white"
     >
+      <CoverBackdrop src={book.coverUrl} color={book.spineColor} />
       <div className="relative flex items-center justify-between px-4 pt-[calc(12px+env(safe-area-inset-top))]">
         <button
           type="button"
@@ -230,5 +231,26 @@ function TimerFocus({
         </button>
       </div>
     </motion.div>
+  );
+}
+
+/** Fond : la couverture du livre en cours, floutée et assombrie pour que les chiffres restent lisibles. */
+function CoverBackdrop({ src, color }: { src?: string; color?: string }) {
+  const [ok, setOk] = useState(false);
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+      <div className="absolute inset-0" style={{ background: color ? `radial-gradient(circle at 50% 30%, ${color}, #15120F 75%)` : undefined }} />
+      {src && (
+        <img
+          src={src}
+          alt=""
+          data-testid="timer-backdrop"
+          onLoad={() => setOk(true)}
+          onError={() => setOk(false)}
+          className={`absolute inset-0 size-full scale-110 object-cover blur-[6px] transition-opacity duration-700 ${ok ? 'opacity-100' : 'opacity-0'}`}
+        />
+      )}
+      <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/75" />
+    </div>
   );
 }
