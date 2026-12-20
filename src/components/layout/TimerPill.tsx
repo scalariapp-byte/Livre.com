@@ -8,6 +8,7 @@ import { useTick } from '@/lib/hooks';
 import { formatDuration } from '@/lib/utils';
 import { BookCover } from '@/components/books/BookCover';
 import type { Book } from '@/types';
+import { FlipBook } from './FlipBook';
 
 export function timerElapsed(t: { elapsedMs: number; runningSince: number | null }) {
   return t.elapsedMs + (t.runningSince ? Date.now() - t.runningSince : 0);
@@ -123,10 +124,6 @@ function TimerFocus({
   const h = Math.floor(total / 3600);
   const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
   const sec = String(total % 60).padStart(2, '0');
-  // Anneau : un tour par minute.
-  const R = 46;
-  const C = 2 * Math.PI * R;
-  const frac = (total % 60) / 60;
 
   // Garde l'écran allumé pendant la lecture.
   useEffect(() => {
@@ -187,53 +184,32 @@ function TimerFocus({
         </button>
       </div>
 
-      <div className="flex flex-1 flex-col items-center justify-center gap-7 px-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <BookCover title={book.title} author={book.authors?.[0]} src={book.coverUrl} size="md" />
-          <div className="max-w-xs">
-            <p className="line-clamp-2 h-display text-lg font-semibold leading-tight">{book.title}</p>
-            {book.authors?.length > 0 && <p className="mt-0.5 truncate text-sm opacity-60">{book.authors.join(', ')}</p>}
-          </div>
+      <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6">
+        <div className="max-w-xs text-center">
+          <p className="line-clamp-2 h-display text-lg font-semibold leading-tight">{book.title}</p>
+          {book.authors?.length > 0 && <p className="mt-0.5 truncate text-sm opacity-60">{book.authors.join(', ')}</p>}
         </div>
 
-        <div className="relative flex aspect-square w-[min(78vw,340px)] items-center justify-center">
-          <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90">
-            <circle cx="50" cy="50" r={R} fill="none" stroke="currentColor" strokeOpacity={0.1} strokeWidth="2.5" />
-            <circle
-              cx="50"
-              cy="50"
-              r={R}
-              fill="none"
-              stroke="rgb(var(--accent))"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeDasharray={C}
-              strokeDashoffset={C * (1 - frac)}
-              style={{ transition: total % 60 === 0 ? 'none' : 'stroke-dashoffset 1s linear' }}
-            />
-          </svg>
-          <div className="flex flex-col items-center">
-            <p
-              data-testid="timer-big"
-              className={`h-display font-semibold tabular-nums leading-none tracking-tight ${h ? 'text-[56px]' : 'text-[76px]'} ${running ? '' : 'opacity-50'}`}
-            >
-              {h ? `${h}:${m}:${sec}` : `${m}:${sec}`}
-            </p>
-            <p className="mt-3 flex items-center gap-1.5 text-sm opacity-70">
-              {running ? (
-                <>
-                  <span className="size-2 animate-pulse rounded-full bg-accent" /> En cours
-                </>
-              ) : (
-                'En pause'
-              )}
-            </p>
-            <p className="mt-1 text-xs opacity-50">
-              Commencé page {timer.startPage}
-              {book.pageCount ? ` / ${book.pageCount}` : ''}
-            </p>
-          </div>
+        <div className="flex flex-col items-center">
+          <p
+            data-testid="timer-big"
+            className={`h-display font-semibold tabular-nums leading-none tracking-tight ${h ? 'text-[56px]' : 'text-[76px]'} ${running ? '' : 'opacity-50'}`}
+          >
+            {h ? `${h}:${m}:${sec}` : `${m}:${sec}`}
+          </p>
+          <p className="mt-2 flex items-center gap-1.5 text-sm opacity-70">
+            {running ? (
+              <>
+                <span className="size-2 animate-pulse rounded-full bg-accent" /> En cours · commencé p. {timer.startPage}
+              </>
+            ) : (
+              `En pause · commencé p. ${timer.startPage}`
+            )}
+          </p>
         </div>
+
+        <FlipBook title={book.title} author={book.authors?.[0] ?? ''} color={book.spineColor} running={running} />
+        <p className="-mt-1 text-xs opacity-40">Glisse ou touche le livre pour tourner les pages</p>
       </div>
 
       <div className="flex items-center justify-center gap-6 pb-[calc(28px+env(safe-area-inset-bottom))]">
