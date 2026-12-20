@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useLibrary } from '@/store/useLibrary';
 import { useUI } from '@/store/useUI';
 import { HeaderActions } from '@/components/layout/PageHeader';
+import { ReadingChrono } from '@/components/books/ReadingChrono';
 import { BookCover } from '@/components/books/BookCover';
 import { ProgressBar, ProgressRing } from '@/components/ui/Progress';
 import { Avatar, Badge } from '@/components/ui/misc';
@@ -356,6 +357,8 @@ export function Home() {
           </Link>
         ))}
       </nav>
+
+      <ReadingChrono />
 
       <motion.div variants={container} initial="hidden" animate="show" className="grid gap-4 lg:grid-cols-3">
         {/* Statistiques quotidiennes */}
