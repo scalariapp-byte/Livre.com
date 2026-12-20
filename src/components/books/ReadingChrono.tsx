@@ -63,7 +63,7 @@ export function ReadingChrono() {
             {/* Fond : la couverture du livre */}
             <div
               aria-hidden
-              className="absolute inset-0 -z-10"
+              className="absolute inset-0 -z-30"
               style={{ background: `radial-gradient(circle at 50% 20%, ${book.spineColor ?? '#4A3B30'}, #15120F 80%)` }}
             />
             {book.coverUrl && (
@@ -76,10 +76,19 @@ export function ReadingChrono() {
                   if (el?.complete && el.naturalWidth >= 10 && loadedSrc !== book.coverUrl) setLoadedSrc(book.coverUrl!);
                 }}
                 onLoad={(e) => e.currentTarget.naturalWidth >= 10 && setLoadedSrc(book.coverUrl!)}
-                className={`absolute inset-0 -z-10 size-full object-cover object-top transition-opacity duration-700 ${imgOk ? 'opacity-100' : 'opacity-0'}`}
+                className={`absolute inset-0 -z-10 size-full object-contain py-3 transition-opacity duration-700 ${imgOk ? 'opacity-100' : 'opacity-0'}`}
               />
             )}
-            <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-black/35 via-black/45 to-black/80" />
+            {/* Remplissage des côtés : la même couverture, floutée */}
+            {book.coverUrl && imgOk && (
+              <img
+                src={book.coverUrl}
+                alt=""
+                aria-hidden
+                className="absolute inset-0 -z-20 size-full scale-125 object-cover opacity-70 blur-2xl"
+              />
+            )}
+            <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-black/30 via-black/40 to-black/75" />
 
             <div className="flex min-h-[340px] flex-col px-5 pb-5 pt-4 sm:min-h-[380px]">
               <button type="button" onClick={() => navigate(`/book/${book.id}`)} className="text-left">
