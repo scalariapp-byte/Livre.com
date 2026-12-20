@@ -8,6 +8,7 @@ interface UIState {
   searchOpen: boolean;
   notificationsOpen: boolean;
   timerFinishOpen: boolean;
+  timerFullOpen: boolean;
   reflectionBookId: string | null;
   shelfPickerBookId: string | null;
   coverPickerBookId: string | null;
@@ -21,6 +22,7 @@ interface UIState {
   setSearch: (open: boolean) => void;
   setNotifications: (open: boolean) => void;
   setTimerFinish: (open: boolean) => void;
+  setTimerFull: (open: boolean) => void;
   setReflection: (id: string | null) => void;
   setShelfPicker: (id: string | null) => void;
   setCoverPicker: (id: string | null) => void;
@@ -35,6 +37,7 @@ export const useUI = create<UIState>((set) => ({
   searchOpen: false,
   notificationsOpen: false,
   timerFinishOpen: false,
+  timerFullOpen: false,
   reflectionBookId: null,
   shelfPickerBookId: null,
   coverPickerBookId: null,
@@ -47,6 +50,7 @@ export const useUI = create<UIState>((set) => ({
   setSearch: (open) => set({ searchOpen: open }),
   setNotifications: (open) => set({ notificationsOpen: open }),
   setTimerFinish: (open) => set({ timerFinishOpen: open }),
+  setTimerFull: (open) => set({ timerFullOpen: open }),
   setReflection: (id) => set({ reflectionBookId: id }),
   setShelfPicker: (id) => set({ shelfPickerBookId: id }),
   setCoverPicker: (id) => set({ coverPickerBookId: id }),

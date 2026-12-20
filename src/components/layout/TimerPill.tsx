@@ -20,8 +20,9 @@ export function TimerPill() {
   const { pauseTimer, resumeTimer } = useLibrary.getState();
   const setFinish = useUI((s) => s.setTimerFinish);
   const navigate = useNavigate();
+  const full = useUI((s) => s.timerFullOpen);
+  const setFull = useUI((s) => s.setTimerFull);
   useTick(1000, !!timer?.runningSince);
-  const [full, setFull] = useState(false);
 
   // Plein écran automatique au lancement du minuteur (pas au rechargement de l'app).
   const prevId = useRef(timer?.bookId ?? null);
@@ -30,7 +31,7 @@ export function TimerPill() {
     if (id && id !== prevId.current) setFull(true);
     if (!id) setFull(false);
     prevId.current = id;
-  }, [timer?.bookId]);
+  }, [timer?.bookId, setFull]);
 
   const finish = () => {
     pauseTimer();
@@ -185,11 +186,6 @@ function TimerFocus({
       </div>
 
       <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6">
-        <div className="max-w-xs text-center">
-          <p className="line-clamp-2 h-display text-lg font-semibold leading-tight">{book.title}</p>
-          {book.authors?.length > 0 && <p className="mt-0.5 truncate text-sm opacity-60">{book.authors.join(', ')}</p>}
-        </div>
-
         <div className="flex flex-col items-center">
           <p
             data-testid="timer-big"
@@ -210,35 +206,34 @@ function TimerFocus({
 
       </div>
 
-      <div className="flex items-center justify-center gap-6 pb-[calc(28px+env(safe-area-inset-bottom))]">
+      <div className="flex items-center justify-center gap-5 pb-[calc(40px+env(safe-area-inset-bottom))] pt-6">
         <button
           type="button"
           onClick={onToggle}
           aria-label={running ? 'Pause' : 'Reprendre'}
-          className="flex size-20 items-center justify-center rounded-full bg-white/10 transition active:scale-90"
+          className="flex size-14 items-center justify-center rounded-full bg-white/15 backdrop-blur transition active:scale-90"
         >
-          {running ? <Pause className="size-8" fill="currentColor" /> : <Play className="ml-1 size-8" fill="currentColor" />}
+          {running ? <Pause className="size-6" fill="currentColor" /> : <Play className="ml-0.5 size-6" fill="currentColor" />}
         </button>
         <button
           type="button"
           onClick={onFinish}
-          className="flex h-20 items-center gap-2.5 rounded-full bg-accent px-7 text-base font-semibold text-accent-ink transition active:scale-95"
+          className="flex h-14 items-center gap-2 rounded-full bg-accent px-6 text-[15px] font-semibold text-accent-ink transition active:scale-95"
         >
-          <Square className="size-5" fill="currentColor" /> Terminer
+          <Square className="size-4" fill="currentColor" /> Terminer
         </button>
       </div>
     </motion.div>
   );
 }
 
-/** Fond : la couverture entière du livre en cours, les côtés remplis par la même image floutée. */
+/** Fond : la couverture du livre en cours, floutée et assombrie. */
 function CoverBackdrop({ src, color }: { src?: string; color?: string }) {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const ok = !!src && loadedSrc === src;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
       <div className="absolute inset-0" style={{ background: color ? `radial-gradient(circle at 50% 30%, ${color}, #15120F 75%)` : undefined }} />
-      {src && ok && <img src={src} alt="" className="absolute inset-0 size-full scale-125 object-cover opacity-70 blur-2xl" />}
       {src && (
         <img
           src={src}
@@ -248,10 +243,10 @@ function CoverBackdrop({ src, color }: { src?: string; color?: string }) {
             if (el?.complete && el.naturalWidth >= 10 && loadedSrc !== src) setLoadedSrc(src);
           }}
           onLoad={(e) => e.currentTarget.naturalWidth >= 10 && setLoadedSrc(src)}
-          className={`absolute inset-0 size-full object-contain px-4 py-24 transition-opacity duration-700 ${ok ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-0 size-full scale-110 object-cover blur-xl transition-opacity duration-700 ${ok ? 'opacity-100' : 'opacity-0'}`}
         />
       )}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/40 to-black/75" />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/35 to-black/65" />
     </div>
   );
 }

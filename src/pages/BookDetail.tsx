@@ -196,8 +196,8 @@ export function BookDetail() {
                   <Button icon={<BookOpen className="size-4" />} onClick={() => setProgress(book.id)}>
                     Mettre à jour
                   </Button>
-                  <Button variant="outline" icon={<Timer className="size-4" />} disabled={!!timer} onClick={() => startTimer(book.id)}>
-                    {timer?.bookId === book.id ? 'En cours…' : 'Lancer le minuteur'}
+                  <Button variant="outline" icon={<Timer className="size-4" />} onClick={() => (timer ? useUI.getState().setTimerFull(true) : startTimer(book.id))}>
+                    {timer ? 'Voir le minuteur' : 'Lancer le minuteur'}
                   </Button>
                   <Button variant="ghost" className="col-span-2" icon={<CheckCircle2 className="size-4" />} onClick={() => changeStatus(book.id, 'finished')}>
                     Marquer comme lu

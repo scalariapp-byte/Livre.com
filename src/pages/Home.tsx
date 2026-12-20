@@ -100,8 +100,8 @@ function CurrentlyReading({ books, speed }: { books: Book[]; speed: number | nul
               <Button size="sm" onClick={() => setProgress(main.id)}>
                 Mettre à jour
               </Button>
-              <Button size="sm" variant="outline" icon={<Timer className="size-4" />} disabled={!!timer} onClick={() => startTimer(main.id)}>
-                {timer?.bookId === main.id ? 'Minuteur actif' : 'Minuteur'}
+              <Button size="sm" variant="outline" icon={<Timer className="size-4" />} onClick={() => (timer ? useUI.getState().setTimerFull(true) : startTimer(main.id))}>
+                {timer ? 'Minuteur actif' : 'Minuteur'}
               </Button>
             </div>
           </div>
