@@ -243,7 +243,7 @@ function CoverBackdrop({ src, color }: { src?: string; color?: string }) {
             if (el?.complete && el.naturalWidth >= 10 && loadedSrc !== src) setLoadedSrc(src);
           }}
           onLoad={(e) => e.currentTarget.naturalWidth >= 10 && setLoadedSrc(src)}
-          className={`absolute inset-0 size-full scale-110 object-cover blur-xl transition-opacity duration-700 ${ok ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute inset-0 size-full scale-105 object-cover blur-[3px] transition-opacity duration-700 ${ok ? 'opacity-100' : 'opacity-0'}`}
         />
       )}
       <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/35 to-black/65" />
