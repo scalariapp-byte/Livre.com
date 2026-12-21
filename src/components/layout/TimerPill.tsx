@@ -22,6 +22,19 @@ export function TimerPill() {
   const navigate = useNavigate();
   const full = useUI((s) => s.timerFullOpen);
   const setFull = useUI((s) => s.setTimerFull);
+  const showFocus = full && !!timer;
+
+  // Vrai plein écran du téléphone (cache les barres d'Android) pendant le minuteur.
+  useEffect(() => {
+    const el = document.documentElement;
+    if (showFocus) {
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      }
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }, [showFocus]);
   useTick(1000, !!timer?.runningSince);
 
   // Plein écran automatique au lancement du minuteur (pas au rechargement de l'app).
