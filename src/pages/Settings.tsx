@@ -159,14 +159,19 @@ export function SettingsPage() {
           if (await applyReady()) return;
         }
       } else if (!isNative()) {
-        // Version web : recharge si une version plus récente est en ligne.
-        const html = await fetch('/', { cache: 'no-store' }).then((r) => r.text());
+        // Version web / app installée : compare avec la version en ligne.
+        const html = await fetch(`/?check=${Date.now()}`, { cache: 'no-store' }).then((r) => {
+          if (!r.ok) throw new Error('Serveur injoignable');
+          return r.text();
+        });
         const current = [...document.querySelectorAll<HTMLScriptElement>('script[type=module][src]')].map((x) => new URL(x.src).pathname);
         if (current.length && !current.some((src) => html.includes(src))) {
           toast.success('Mise à jour trouvée', { description: 'L’application redémarre…' });
-          setTimeout(() => location.reload(), 900);
+          await refreshWebApp();
           return;
         }
+        toast.success('Vous avez la dernière version', { description: webVersionLabel() });
+        return;
       }
       const u = await checkForUpdate();
       if (u) showUpdate(u);
@@ -378,6 +383,12 @@ export function SettingsPage() {
             </Row>
           ) : (
             <>
+            <Row title="Mise à jour" description={webVersionLabel()} onClick={checking ? undefined : checkUpdate}>
+              <span className="flex items-center gap-1.5 text-sm font-semibold text-accent">
+                <RefreshCw className={cn('size-4', checking && 'animate-spin')} />
+                {checking ? 'Vérification…' : 'Mettre à jour'}
+              </span>
+            </Row>
             {!installed && (installEvent || isIOS()) && (
               <Row
                 title="Installer l'application"
@@ -461,4 +472,25 @@ export function SettingsPage() {
       </Sheet>
     </>
   );
+}
+
+/** Date de la version web affichée (les versions web n'ont pas de numéro). */
+function webVersionLabel() {
+  const t = import.meta.env.VITE_BUILD_TIME as string | undefined;
+  if (!t) return 'Version web';
+  const d = new Date(t);
+  return `Version du ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+/** Vide le cache hors ligne, met à jour le service worker et recharge l'app. */
+async function refreshWebApp() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.update().catch(() => {});
+    const keys = await caches?.keys();
+    await Promise.all((keys ?? []).map((k) => caches.delete(k)));
+  } catch {
+    /* rien de bloquant */
+  }
+  setTimeout(() => location.reload(), 700);
 }

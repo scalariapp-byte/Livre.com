@@ -9,7 +9,10 @@ const NATIVE_API = fs.readFileSync(path.resolve(__dirname, 'native-api.txt'), 'u
 
 export default defineConfig({
   plugins: [react()],
-  define: { 'import.meta.env.VITE_NATIVE_API': JSON.stringify(NATIVE_API) },
+  define: {
+    'import.meta.env.VITE_NATIVE_API': JSON.stringify(NATIVE_API),
+    'import.meta.env.VITE_BUILD_TIME': JSON.stringify(new Date().toISOString()),
+  },
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
   build: {
     rollupOptions: {
